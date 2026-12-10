@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --studio-canvas: #080c14;
+  --studio-surface: #0f1624;
+  --studio-elevated: #151e30;
+  --studio-hover: #1b273d;
+  --studio-border: #1e293b;
+  --studio-border-strong: #334155;
+  --studio-ink: #f1f5f9;
+  --studio-ink-secondary: #cbd5e1;
+  --studio-ink-muted: #94a3b8;
+  --studio-accent: #38bdf8;
+  --studio-accent-strong: #0284c7;
+  --studio-emerald: #10b981;
+  --studio-amber: #f59e0b;
+  --studio-crimson: #ef4444;
+  --studio-violet: #a78bfa;
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--studio-canvas);
+  color: var(--studio-ink);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums-metric {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-telemetry {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

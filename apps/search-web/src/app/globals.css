@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #fafaf9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4f4f2;
+  --bg-hover: #efefec;
+  --border-hairline: #e5e5e0;
+  --border-strong: #d4d4cc;
+  --ink-primary: #111827;
+  --ink-secondary: #4b5563;
+  --ink-muted: #6b7280;
+  --accent-primary: #0b57d0;
+  --accent-primary-hover: #0842a0;
+  --accent-tint: #eff6ff;
+  --domain-ink: #047857;
+  --mark-bg: #fef3c7;
+  --mark-ink: #78350f;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-ink: #92400e;
+  --err-bg: #fef2f2;
+  --err-border: #fecaca;
+  --err-ink: #991b1b;
+  --shadow-bar: 0 2px 10px -3px rgba(15, 23, 42, 0.08), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 18px 40px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="dark"] {
+  --bg-canvas: #0b0f17;
+  --bg-surface: #121826;
+  --bg-subtle: #182032;
+  --bg-hover: #1f293d;
+  --border-hairline: #232d42;
+  --border-strong: #32405d;
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --accent-primary: #60a5fa;
+  --accent-primary-hover: #93c5fd;
+  --accent-tint: rgba(59, 130, 246, 0.14);
+  --domain-ink: #34d399;
+  --mark-bg: rgba(251, 191, 36, 0.22);
+  --mark-ink: #fde68a;
+  --warn-bg: rgba(245, 158, 11, 0.12);
+  --warn-border: rgba(245, 158, 11, 0.35);
+  --warn-ink: #fcd34d;
+  --err-bg: rgba(239, 68, 68, 0.12);
+  --err-border: rgba(239, 68, 68, 0.35);
+  --err-ink: #fca5a5;
+  --shadow-bar: 0 4px 18px -4px rgba(0, 0, 0, 0.45);
+  --shadow-popover: 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.oozly-mark {
+  background-color: var(--mark-bg);
+  color: var(--mark-ink);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}

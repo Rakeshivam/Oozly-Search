@@ -1,0 +1,44 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: oozly-fetcher-worker
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fetcher-worker-cg
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  fetcher:
+    coordinator-base-url: http://localhost:8081
+    user-agent: OozlyBot/1.0 (+https://oozly.search/bot)
+    user-agent-product-token: OozlyBot
+    allowed-domains: []
+    max-depth: 3
+    max-pages-per-domain: 500
+    max-redirects: 5
+    max-response-bytes: 5242880
+    connect-timeout: 3s
+    socket-timeout: 10s
+    default-host-delay: 500ms
+    robots-cache-ttl: 6h
+    max-host-concurrency: 2
+    max-retries: 4
+    heartbeat-interval: 5s
+    logical-shards: 3
+    allow-loopback-for-test: false

@@ -1,0 +1,42 @@
+# Build artifacts
+target/
+**/target/
+*.jar
+*.war
+*.ear
+*.hprof
+
+# Node / pnpm / Next.js
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local environment & runtime data
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
+docker-data/
+data/
+logs/
+*.log

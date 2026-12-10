@@ -1,0 +1,13 @@
+<html><head><title>Broken &amp; Malformed   Page
+<meta name="description" content="Resilient parsing check">
+<script>alert("xss-in-head")</script>
+<body>
+<div class="header">Site Top Menu</div>
+<main>
+<h1>Malformed HTML Recovery<h1>
+<p onclick="stealCookies()">First paragraph <b>unclosed bold <i>nested tag
+<p>Second paragraph with HTML entities: 5 &lt; 10 &amp; &quot;quoted&quot;.</p>
+<a href="javascript:alert(1)">Bad Link</a>
+<a href="/valid/page?b=2&a=1#frag">Valid Link</a>
+<script type="application/ld+json">{ invalid json ld here </script>
+</main>

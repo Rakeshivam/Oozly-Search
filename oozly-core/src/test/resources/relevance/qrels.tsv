@@ -1,0 +1,24 @@
+# queryId	queryText	docId	grade
+q1	inverted index	doc-inv-ref	3
+q1	inverted index	doc-seg-2026	2
+q1	inverted index	doc-inv-mirror	1
+q1	inverted index	doc-inv-spam	0
+q2	bm25 ranking formula	doc-bm25-ref	3
+q2	bm25 ranking formula	doc-bm25-old	2
+q2	bm25 ranking formula	doc-bm25-passing	1
+q3	ssrf dns rebinding	doc-ssrf-ref	3
+q3	ssrf dns rebinding	doc-ssrf-scattered	1
+q3	ssrf dns rebinding	doc-crawl-ref	1
+q4	distributed crawler politeness	doc-crawl-ref	3
+q4	distributed crawler politeness	doc-crawl-blog	2
+q4	distributed crawler politeness	doc-ssrf-ref	1
+q5	immutable index segments	doc-seg-2026	3
+q5	immutable index segments	doc-seg-2019	1
+q5	immutable index segments	doc-wal-ref	1
+q6	simhash duplicate detection	doc-simhash-ref	3
+q6	simhash duplicate detection	doc-simhash-mention	2
+q7	kafka transactional outbox	doc-outbox-ref	3
+q7	kafka transactional outbox	doc-outbox-brief	2
+q8	write ahead log crash recovery	doc-wal-ref	3
+q8	write ahead log crash recovery	doc-wal-notes	1
+q8	write ahead log crash recovery	doc-seg-2026	1

@@ -1,0 +1,37 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: oozly-document-processor
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=docproc
+    username: ${POSTGRES_USER:oozly}
+    password: ${POSTGRES_PASSWORD:oozly_dev_password}
+  flyway:
+    schemas: docproc
+    default-schema: docproc
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: document-processor-cg
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  docproc:
+    minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    minio-access-key: ${MINIO_ACCESS_KEY:oozlyadmin}
+    minio-secret-key: ${MINIO_SECRET_KEY:oozlysecret123}
+    raw-bucket: ${MINIO_RAW_BUCKET:oozly-raw}
+    simhash-hamming-threshold: 3
+    outbox-interval: 500ms

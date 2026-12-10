@@ -1,0 +1,19 @@
+# sourceDocId	targetDocId
+doc-crawl-ref	doc-inv-ref
+doc-crawl-ref	doc-ssrf-ref
+doc-crawl-ref	doc-outbox-ref
+doc-crawl-blog	doc-crawl-ref
+doc-seg-2026	doc-inv-ref
+doc-seg-2026	doc-wal-ref
+doc-bm25-ref	doc-inv-ref
+doc-bm25-passing	doc-bm25-ref
+doc-bm25-old	doc-bm25-ref
+doc-simhash-ref	doc-crawl-ref
+doc-simhash-mention	doc-simhash-ref
+doc-outbox-brief	doc-outbox-ref
+doc-wal-notes	doc-wal-ref
+doc-wal-ref	doc-seg-2026
+doc-ssrf-scattered	doc-ssrf-ref
+doc-inv-mirror	doc-inv-ref
+doc-seg-2019	doc-seg-2026
+doc-k8s	doc-seg-2026

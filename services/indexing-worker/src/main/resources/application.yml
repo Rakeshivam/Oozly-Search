@@ -1,0 +1,41 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: oozly-indexing-worker
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=indexer
+    username: ${POSTGRES_USER:oozly}
+    password: ${POSTGRES_PASSWORD:oozly_dev_password}
+  flyway:
+    schemas: indexer
+    default-schema: indexer
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: indexing-worker-cg
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  indexer:
+    logical-shards: 3
+    data-dir: ${OOZLY_INDEXER_DATA_DIR:./data/indexing-worker}
+    auto-flush-docs: 25
+    flush-interval: 5s
+    outbox-interval: 500ms
+    lag-poll-interval: 10s
+    minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    minio-access-key: ${MINIO_ACCESS_KEY:oozlyadmin}
+    minio-secret-key: ${MINIO_SECRET_KEY:oozlysecret123}
+    index-bucket: ${MINIO_INDEX_BUCKET:oozly-index}

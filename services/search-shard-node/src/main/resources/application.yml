@@ -1,0 +1,33 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: oozly-search-shard-node
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: search-shard-node-${oozly.shard.replica-id}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  shard:
+    replica-id: ${OOZLY_REPLICA_ID:replica-local-1}
+    assigned-shards: [0, 1, 2]
+    self-base-url: ${OOZLY_SELF_BASE_URL:http://localhost:8090}
+    index-manager-base-url: ${OOZLY_INDEX_MANAGER_URL:http://localhost:8085}
+    cache-dir: ${OOZLY_SHARD_CACHE_DIR:./data/search-shard-node}
+    heartbeat-interval: 5s
+    minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    minio-access-key: ${MINIO_ACCESS_KEY:oozlyadmin}
+    minio-secret-key: ${MINIO_SECRET_KEY:oozlysecret123}
+    index-bucket: ${MINIO_INDEX_BUCKET:oozly-index}

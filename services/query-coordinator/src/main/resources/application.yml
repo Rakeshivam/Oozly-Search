@@ -1,0 +1,21 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: oozly-query-coordinator
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  query:
+    logical-shards: 3
+    index-manager-base-url: ${OOZLY_INDEX_MANAGER_URL:http://localhost:8085}
+    ranking-service-base-url: ${OOZLY_RANKING_SERVICE_URL:http://localhost:8087}
+    default-timeout: 500ms
+    shard-connect-timeout: 300ms
+    shard-read-timeout: 450ms

@@ -1,0 +1,44 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: oozly-crawler-coordinator
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=crawler
+    username: ${POSTGRES_USER:oozly}
+    password: ${POSTGRES_PASSWORD:oozly_dev_password}
+  flyway:
+    schemas: crawler
+    default-schema: crawler
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: crawler-coordinator-cg
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+oozly:
+  crawler:
+    instance-id: ${HOSTNAME:coordinator-local}
+    max-depth: 3
+    default-max-pages-per-domain: 500
+    default-host-concurrency: 2
+    default-host-delay: 500ms
+    lease-duration: 30s
+    dispatch-batch-size: 20
+    scheduler-interval: 1s
+    reaper-interval: 5s
+    outbox-interval: 500ms
+    recrawl-interval: 24h
+    max-retries: 4
+    allowed-domains: []
