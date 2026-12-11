@@ -10,6 +10,10 @@ spring:
       port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      compression-type: gzip
+      properties:
+        max.request.size: 10485760
     consumer:
       group-id: fetcher-worker-cg
       auto-offset-reset: earliest

@@ -112,11 +112,13 @@ export interface DiagnosticSearchResponse {
       profile?: string;
       summary?: string;
       components?: Array<{
+        signal?: string;
         name?: string;
         score?: number;
         weight?: number;
         weightedContribution?: number;
-        details?: string;
+        description?: string;
+        details?: unknown;
       }>;
     } | null;
   }>;

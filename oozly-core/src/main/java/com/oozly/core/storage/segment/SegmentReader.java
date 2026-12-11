@@ -6,7 +6,6 @@ import com.oozly.core.model.SearchDocument;
 import com.oozly.core.storage.codec.ChecksumUtils;
 import com.oozly.core.storage.codec.CorruptIndexException;
 import com.oozly.core.storage.codec.FormatConstants;
-import com.oozly.core.storage.codec.IncompatibleFormatException;
 import com.oozly.core.storage.codec.PostingsBinaryCodec;
 import com.oozly.core.storage.codec.PostingsCompressionMode;
 import com.oozly.core.storage.codec.VarIntCodec;

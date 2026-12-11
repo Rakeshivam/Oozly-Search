@@ -205,10 +205,19 @@ public final class RankedSearchEngine {
             docLengths.put(field, segment.docLength(field, localDocId));
         }
 
-        // Deduplicate term specs by (term, fieldConstraint) so repeated query terms are scored cleanly.
+        // Deduplicate term specs by term; null means match across any field (Map.merge throws NPE on null values).
         Map<String, IndexField> uniqueSpecMap = new LinkedHashMap<>();
         for (QueryTermSpec spec : positiveSpecs) {
-            uniqueSpecMap.merge(spec.term(), spec.fieldOrNull(), (a, b) -> (a == null || b == null) ? null : a);
+            String termKey = spec.term();
+            IndexField incomingField = spec.fieldOrNull();
+            if (!uniqueSpecMap.containsKey(termKey)) {
+                uniqueSpecMap.put(termKey, incomingField);
+            } else {
+                IndexField existingField = uniqueSpecMap.get(termKey);
+                if (existingField != null && (incomingField == null || !existingField.equals(incomingField))) {
+                    uniqueSpecMap.put(termKey, null);
+                }
+            }
         }
 
         double textScore = 0.0;

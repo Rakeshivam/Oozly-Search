@@ -1,6 +1,5 @@
 package com.oozly.core.bench;
 
-import com.oozly.core.index.InMemorySearchIndex;
 import com.oozly.core.index.PostingsCursor;
 import com.oozly.core.index.PostingsList;
 import com.oozly.core.model.SearchDocument;

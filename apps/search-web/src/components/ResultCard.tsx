@@ -169,14 +169,22 @@ export function ResultCard({ hit, query, onFilterDomain }: ResultCardProps) {
                 <div className="space-y-1.5">
                   {explanationObj.components.map((comp, idx) => (
                     <div
-                      key={`${comp.name ?? "signal"}-${idx}`}
+                      key={`${comp.signal ?? comp.name ?? "signal"}-${idx}`}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
                       style={{ backgroundColor: "var(--bg-surface)" }}
                     >
-                      <span className="font-medium">{comp.name ?? "Signal"}</span>
+                      <div>
+                        <span className="font-medium">{comp.signal ?? comp.name ?? "Signal"}</span>
+                        {comp.description && (
+                          <span className="ml-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
+                            {comp.description}
+                          </span>
+                        )}
+                      </div>
                       <span className="font-mono-code text-[11px]" style={{ color: "var(--ink-secondary)" }}>
-                        raw {Number(comp.score ?? 0).toFixed(3)} × w {Number(comp.weight ?? 1).toFixed(2)} ={" "}
-                        <strong>+{Number(comp.weightedContribution ?? comp.score ?? 0).toFixed(4)}</strong>
+                        <strong>
+                          +{Number(comp.weightedContribution ?? comp.score ?? 0).toFixed(4)}
+                        </strong>
                       </span>
                     </div>
                   ))}

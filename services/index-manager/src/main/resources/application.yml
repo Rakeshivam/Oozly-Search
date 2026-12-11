@@ -5,7 +5,7 @@ spring:
   application:
     name: oozly-index-manager
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=indexmgr
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:oozly}?currentSchema=indexmgr
     username: ${POSTGRES_USER:oozly}
     password: ${POSTGRES_PASSWORD:oozly_dev_password}
   flyway:

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -92,5 +93,15 @@ public class SearchController {
             QueryCoordinatorService.QueryCancelledByClientException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("cancelled", true, "message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<Map<String, Object>> onDownstreamServiceError(RestClientException ex) {
+        String details = ex.getMessage() != null ? ex.getMessage() : "Downstream cluster dependency unreachable";
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of(
+                        "error", "CLUSTER_DEPENDENCY_UNAVAILABLE",
+                        "message", "Query Coordinator could not reach Index Manager or Ranking Service: " + details
+                ));
     }
 }

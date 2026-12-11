@@ -5,7 +5,7 @@ spring:
   application:
     name: oozly-crawler-coordinator
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=crawler
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:oozly}?currentSchema=crawler
     username: ${POSTGRES_USER:oozly}
     password: ${POSTGRES_PASSWORD:oozly_dev_password}
   flyway:

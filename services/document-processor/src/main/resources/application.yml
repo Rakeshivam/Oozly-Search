@@ -5,7 +5,7 @@ spring:
   application:
     name: oozly-document-processor
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oozly}?currentSchema=docproc
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:oozly}?currentSchema=docproc
     username: ${POSTGRES_USER:oozly}
     password: ${POSTGRES_PASSWORD:oozly_dev_password}
   flyway:
@@ -14,10 +14,17 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      compression-type: gzip
+      properties:
+        max.request.size: 10485760
     consumer:
       group-id: document-processor-cg
       auto-offset-reset: earliest
       enable-auto-commit: false
+      properties:
+        max.partition.fetch.bytes: 10485760
+        fetch.max.bytes: 52428800
     listener:
       ack-mode: manual_immediate
 

@@ -195,13 +195,13 @@ class QueryConcurrencyAndChaosTest {
 
         SearchableSegment view = new SearchableSegment() {
             @Override
-            public String segmentId() { return reader.metadata().segmentId(); }
-            @Override
             public int liveDocCount() { return reader.docCount(); }
             @Override
-            public boolean isDeleted(int localDocId) { return false; }
+            public int maxDocIdExclusive() { return reader.docCount(); }
             @Override
-            public long totalFieldTokens(IndexField field) { return reader.metadata().fieldTokenSums().getOrDefault(field, 0L); }
+            public boolean isLive(int localDocId) { return localDocId >= 0 && localDocId < reader.docCount(); }
+            @Override
+            public long fieldTokenSum(IndexField field) { return reader.metadata().fieldTokenSums().getOrDefault(field, 0L); }
             @Override
             public int docLength(IndexField field, int localDocId) { return reader.docLength(field, localDocId); }
             @Override

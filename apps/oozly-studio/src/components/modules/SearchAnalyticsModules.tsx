@@ -417,7 +417,9 @@ export function RankingDiagnosticsModule({ initialQuery = "distributed search" }
               {result.hits.map((hit, idx) => {
                 const comps = hit.explanation?.components ?? [];
                 const barItems = comps.map((c, i) => ({
-                  label: `${c.name ?? `Signal ${i + 1}`} (${c.details ?? `w=${c.weight ?? 1}`})`,
+                  label: `${c.signal ?? c.name ?? `Signal ${i + 1}`} (${
+                    c.description ?? (typeof c.details === "string" ? c.details : `score=${Number(c.score ?? 0).toFixed(3)}`)
+                  })`,
                   value: Number(c.weightedContribution ?? c.score ?? 0),
                   displayValue: `+${Number(c.weightedContribution ?? c.score ?? 0).toFixed(4)}`,
                   color: i % 2 === 0 ? "#38bdf8" : "#10b981"

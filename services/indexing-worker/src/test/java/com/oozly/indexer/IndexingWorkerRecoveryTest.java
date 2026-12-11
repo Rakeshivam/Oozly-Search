@@ -52,7 +52,7 @@ class IndexingWorkerRecoveryTest {
 
     @Container
     static final GenericContainer<?> MINIO = new GenericContainer<>(
-            DockerImageName.parse("minio/minio:RELEASE.2024-12-18T13-15-44Z"))
+            DockerImageName.parse("pgsty/minio:latest"))
             .withExposedPorts(9000)
             .withEnv("MINIO_ROOT_USER", "oozlyadmin")
             .withEnv("MINIO_ROOT_PASSWORD", "oozlysecret123")

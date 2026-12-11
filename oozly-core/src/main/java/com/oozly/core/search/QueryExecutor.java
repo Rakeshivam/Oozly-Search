@@ -1,6 +1,5 @@
 package com.oozly.core.search;
 
-import com.oozly.core.analysis.StandardAnalyzer;
 import com.oozly.core.analysis.TextAnalyzer;
 import com.oozly.core.index.InMemorySearchIndex;
 import com.oozly.core.index.PostingsCursor;

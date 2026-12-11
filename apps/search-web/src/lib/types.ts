@@ -11,18 +11,23 @@ export type DatePreset = "any" | "24h" | "7d" | "30d" | "1y" | "custom";
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export interface SearchExplanationComponent {
+  signal?: string;
+  name?: string;
+  score?: number;
+  weight?: number;
+  weightedContribution?: number;
+  description?: string;
+  details?: string | SearchExplanationComponent[];
+}
+
 export interface SearchExplanationDto {
   docId?: string;
   totalScore?: number;
+  rankingProfileName?: string;
   profile?: string;
   summary?: string;
-  components?: Array<{
-    name?: string;
-    score?: number;
-    weight?: number;
-    weightedContribution?: number;
-    details?: string;
-  }>;
+  components?: SearchExplanationComponent[];
   [key: string]: unknown;
 }
 
