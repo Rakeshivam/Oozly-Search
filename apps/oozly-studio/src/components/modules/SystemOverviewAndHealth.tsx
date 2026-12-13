@@ -98,6 +98,7 @@ export function SystemOverviewModule({
           title="Search latency · P50 / P95"
           subtitle="Recent telemetry snapshots"
           labels={history.map((h) => h.label)}
+          unit=" ms"
           series={[
             { key: "p50", label: "P50", color: "#1a73e8", values: history.map((h) => h.p50Ms) },
             { key: "p95", label: "P95", color: "#059669", values: history.map((h) => h.p95Ms) }
@@ -156,7 +157,12 @@ export function SystemOverviewModule({
           </thead>
           <tbody className="text-[9px] tabular-nums-metric">
             {recentAudit.map((entry) => (
-              <tr key={entry.id}>
+              <tr
+                key={entry.id}
+                onClick={() => onSelectModule("index-shards")}
+                className="cursor-pointer transition-colors hover:bg-[#f8fafc]"
+                title="Inspect Index Shards & Replicas"
+              >
                 <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
                   {entry.createdAt
                     ? new Date(entry.createdAt).toLocaleTimeString([], {
@@ -206,7 +212,9 @@ export function SystemOverviewModule({
               return (
                 <li
                   key={service.id}
-                  className="grid grid-cols-[minmax(110px,1fr)_minmax(120px,1.5fr)_minmax(60px,1fr)] items-center gap-[8px] text-[10px]"
+                  onClick={() => onSelectModule("service-health")}
+                  className="grid cursor-pointer grid-cols-[minmax(110px,1fr)_minmax(120px,1.5fr)_minmax(60px,1fr)] items-center gap-[8px] rounded-[5px] px-1 py-0.5 text-[10px] transition-colors hover:bg-[#f8fafc]"
+                  title="Inspect in Service Health"
                 >
                   <span className="truncate font-medium text-[#475569]">{service.name}</span>
                   <span className="h-[5px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">

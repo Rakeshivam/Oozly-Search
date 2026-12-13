@@ -30,7 +30,8 @@ export function SearchAnalyticsModule({
   analytics,
   history,
   errorMessage,
-  onRefresh
+  onRefresh,
+  onOpenRankingDiag
 }: SearchAnalyticsModuleProps) {
   const uniqueRecentQueries = new Set(analytics?.recentQueries.map((query) => query.query) ?? []).size;
   const profileEntries = Object.entries(analytics?.profileCounts ?? {});
@@ -164,11 +165,18 @@ export function SearchAnalyticsModule({
           </thead>
           <tbody className="text-[9px] tabular-nums-metric">
             {recentQueries.map((q) => (
-              <tr key={q.queryId}>
+              <tr
+                key={q.queryId}
+                onClick={() => onOpenRankingDiag?.(q.query)}
+                className={onOpenRankingDiag ? "cursor-pointer transition-colors hover:bg-[#f8fafc]" : ""}
+                title={onOpenRankingDiag ? "Inspect query in Ranking Diagnostics" : undefined}
+              >
                 <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
                   {new Date(q.executedAt).toLocaleTimeString([], { hour12: false })}
                 </td>
-                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.query}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#1a73e8] hover:underline">
+                  {q.query}
+                </td>
                 <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.profile}</td>
                 <td
                   className="px-2.5 py-[6px] pr-0 font-mono-telemetry"
@@ -469,10 +477,14 @@ export function RankingDiagnosticsModule({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [profile, setProfile] = useState("FULL_COMPOSITE");
+  const [compareProfile, setCompareProfile] = useState<string>("BM25F");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DiagnosticSearchResponse | null>(null);
+  const [baselineResult, setBaselineResult] = useState<DiagnosticSearchResponse | null>(null);
   const [selectedHitIdx, setSelectedHitIdx] = useState(0);
+
+  const effectiveCompare = compareProfile && compareProfile !== profile ? compareProfile : null;
 
   const execute = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -481,8 +493,18 @@ export function RankingDiagnosticsModule({
     setError(null);
     setSelectedHitIdx(0);
     try {
-      const res = await runDiagnosticSearch(query.trim(), profile, 10);
-      setResult(res);
+      if (effectiveCompare) {
+        const [primaryRes, altRes] = await Promise.all([
+          runDiagnosticSearch(query.trim(), profile, 10),
+          runDiagnosticSearch(query.trim(), effectiveCompare, 10)
+        ]);
+        setResult(primaryRes);
+        setBaselineResult(altRes);
+      } else {
+        const res = await runDiagnosticSearch(query.trim(), profile, 10);
+        setResult(res);
+        setBaselineResult(null);
+      }
     } catch (err) {
       setError(err instanceof StudioApiError ? err.message : "Ranking diagnostic request failed.");
     } finally {
@@ -496,29 +518,34 @@ export function RankingDiagnosticsModule({
     0.0001,
     ...comps.map((c) => Math.abs(Number(c.weightedContribution ?? c.score ?? 0)))
   );
-  const alternativeProfile = profile === "FULL_COMPOSITE" ? "BM25F" : "FULL_COMPOSITE";
+  const alternativeProfile = effectiveCompare ?? (profile === "FULL_COMPOSITE" ? "BM25F" : "FULL_COMPOSITE");
   const latestMs = result
     ? `${result.tookMillis} ms`
     : analytics
       ? `${analytics.latency.p95Ms.toFixed(1)} ms`
       : "—";
 
+  const baselineRankByDoc = new Map<string, { rank: number; score: number }>();
+  (baselineResult?.hits ?? []).forEach((h, idx) => {
+    baselineRankByDoc.set(`${h.shardId}:${h.docId}`, { rank: idx + 1, score: h.score });
+  });
+
   return (
     <div className="space-y-[14px]">
       <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          label="Active profile"
+          label="Primary profile"
           value={profile}
-          detail="production"
+          detail="active test"
           icon="imgKpiIconActiveProfile"
           tone="blue"
         />
         <MetricCard
-          label="Alternative"
-          value={alternativeProfile}
-          detail="ready to test"
+          label="Compare baseline"
+          value={effectiveCompare ?? "Off"}
+          detail={baselineResult ? `${baselineResult.tookMillis} ms` : "side-by-side diff"}
           icon="imgKpiIconActiveProfile"
-          tone="neutral"
+          tone={effectiveCompare ? "green" : "neutral"}
         />
         <MetricCard
           label="Latest query"
@@ -544,7 +571,7 @@ export function RankingDiagnosticsModule({
           <div>
             <h2 className="text-[13px] font-semibold leading-none text-[#0f172a]">Ranking test</h2>
             <p className="mt-1.5 text-[10px] leading-none text-[#475569]">
-              Compare FULL_COMPOSITE, BM25F, BM25, and TF_IDF.
+              Compare FULL_COMPOSITE, BM25F, BM25, and TF_IDF side by side.
             </p>
           </div>
 
@@ -564,32 +591,58 @@ export function RankingDiagnosticsModule({
               />
             </label>
 
-            <label
-              className="flex h-[40px] items-center gap-[8px] rounded-[6px] border bg-white px-[10px]"
-              style={{ borderColor: "var(--studio-border)" }}
-            >
-              <FigmaIcon name="imgRankingProfileDropdownIcon" size={16} />
-              <select
-                value={profile}
-                onChange={(e) => setProfile(e.target.value)}
-                aria-label="Ranking profile"
-                className="w-full bg-transparent text-[11px] text-[#475569] outline-none"
+            <div className="grid gap-[8px] sm:grid-cols-2">
+              <label
+                className="flex h-[40px] items-center gap-[8px] rounded-[6px] border bg-white px-[10px]"
+                style={{ borderColor: "var(--studio-border)" }}
               >
-                <option value="FULL_COMPOSITE">FULL_COMPOSITE · BM25F · BM25 · TF_IDF</option>
-                <option value="BM25F_PHRASE_PROXIMITY">BM25F_PHRASE_PROXIMITY</option>
-                <option value="BM25F">BM25F</option>
-                <option value="BM25">BM25</option>
-                <option value="TF_IDF">TF_IDF</option>
-              </select>
-            </label>
+                <FigmaIcon name="imgRankingProfileDropdownIcon" size={16} />
+                <select
+                  value={profile}
+                  onChange={(e) => setProfile(e.target.value)}
+                  aria-label="Primary ranking profile"
+                  className="w-full bg-transparent text-[11px] text-[#0f172a] outline-none"
+                >
+                  <option value="FULL_COMPOSITE">Primary: FULL_COMPOSITE</option>
+                  <option value="BM25F_PHRASE_PROXIMITY">Primary: BM25F_PHRASE_PROXIMITY</option>
+                  <option value="BM25F">Primary: BM25F</option>
+                  <option value="BM25">Primary: BM25</option>
+                  <option value="TF_IDF">Primary: TF_IDF</option>
+                </select>
+              </label>
+
+              <label
+                className="flex h-[40px] items-center gap-[8px] rounded-[6px] border bg-white px-[10px]"
+                style={{ borderColor: "var(--studio-border)" }}
+              >
+                <FigmaIcon name="imgRankingProfileDropdownIcon" size={16} />
+                <select
+                  value={compareProfile}
+                  onChange={(e) => setCompareProfile(e.target.value)}
+                  aria-label="Compare against profile"
+                  className="w-full bg-transparent text-[11px] text-[#475569] outline-none"
+                >
+                  <option value="">Compare: Off</option>
+                  <option value="FULL_COMPOSITE">Compare: FULL_COMPOSITE</option>
+                  <option value="BM25F_PHRASE_PROXIMITY">Compare: BM25F_PHRASE_PROXIMITY</option>
+                  <option value="BM25F">Compare: BM25F</option>
+                  <option value="BM25">Compare: BM25</option>
+                  <option value="TF_IDF">Compare: TF_IDF</option>
+                </select>
+              </label>
+            </div>
 
             <button
               type="submit"
               disabled={running}
-              className="inline-flex h-[40px] w-full items-center justify-center gap-[7px] rounded-[6px] bg-[var(--studio-accent)] px-[10px] text-[11px] font-semibold text-white transition-colors hover:bg-[#1765cc] disabled:opacity-50"
+              className="inline-flex h-[40px] w-full cursor-pointer items-center justify-center gap-[7px] rounded-[6px] bg-[var(--studio-accent)] px-[10px] text-[11px] font-semibold text-white transition-colors hover:bg-[#1765cc] disabled:opacity-50"
             >
               <FigmaIcon name="imgRunRankingDiagnosticIcon" size={15} className="brightness-0 invert" />
-              {running ? "Running Test…" : "Run Test"}
+              {running
+                ? "Running Test…"
+                : effectiveCompare
+                  ? `Compare ${profile} vs ${alternativeProfile}`
+                  : "Run Test"}
             </button>
           </form>
         </section>
@@ -663,11 +716,16 @@ export function RankingDiagnosticsModule({
       )}
 
       <StudioTableCard
-        title="Ranked results"
+        title={
+          baselineResult && effectiveCompare
+            ? `Ranked results (${profile} vs ${effectiveCompare})`
+            : "Ranked results"
+        }
         rightMeta={
           result ? (
             <span className="font-mono-telemetry text-[10px] text-[#475569]">
               {result.totalHits} total · {result.tookMillis} ms
+              {baselineResult ? ` (vs ${baselineResult.tookMillis} ms)` : ""}
             </span>
           ) : undefined
         }
@@ -684,25 +742,59 @@ export function RankingDiagnosticsModule({
               <StudioTableHeading icon="imgHeaderIconRank">RANK</StudioTableHeading>
               <StudioTableHeading icon="imgHeaderIconDocument">DOCUMENT</StudioTableHeading>
               <StudioTableHeading icon="imgHeaderIconScore">SCORE</StudioTableHeading>
+              {baselineResult && (
+                <StudioTableHeading icon="imgHeaderIconRank">VS BASELINE</StudioTableHeading>
+              )}
               <StudioTableHeading icon="imgHeaderIconProfile">PROFILE</StudioTableHeading>
             </tr>
           </thead>
           <tbody className="text-[9px] tabular-nums-metric">
             {(result?.hits ?? []).map((hit, idx) => {
               const selected = idx === selectedHitIdx;
+              const rank = idx + 1;
+              const base = baselineRankByDoc.get(`${hit.shardId}:${hit.docId}`);
+              const shift = base ? base.rank - rank : null;
               return (
                 <tr
                   key={`${hit.shardId}-${hit.docId}`}
                   onClick={() => setSelectedHitIdx(idx)}
-                  className={`cursor-pointer ${selected ? "bg-[#eff6ff]" : ""}`}
+                  className={`cursor-pointer ${selected ? "bg-[#eff6ff]" : "hover:bg-[#f8fafc]"}`}
                 >
-                  <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">{idx + 1}</td>
+                  <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">{rank}</td>
                   <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
                     {hit.title || hit.docId}
                   </td>
                   <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
                     {hit.score.toFixed(4)}
                   </td>
+                  {baselineResult && (
+                    <td className="px-2.5 py-[6px] font-mono-telemetry">
+                      {base ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-[8px] px-1.5 py-0.5 font-semibold ${
+                            shift && shift > 0
+                              ? "bg-[#ecfdf5] text-[#059669]"
+                              : shift && shift < 0
+                                ? "bg-[#fffbeb] text-[#d97706]"
+                                : "bg-[#f1f5f9] text-[#475569]"
+                          }`}
+                        >
+                          {shift && shift > 0
+                            ? `↑ +${shift}`
+                            : shift && shift < 0
+                              ? `↓ ${shift}`
+                              : "="}
+                          <span className="font-normal opacity-75">
+                            (#{base.rank} · {base.score.toFixed(2)})
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-[8px] bg-[#eff6ff] px-1.5 py-0.5 font-semibold text-[#1a73e8]">
+                          NEW in top 10
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
                     {hit.explanation?.profile ?? profile}
                   </td>

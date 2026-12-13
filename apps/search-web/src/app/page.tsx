@@ -36,8 +36,9 @@ const TOPIC_SHORTCUTS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const { setSettingsOpen } = useSearchSettings();
+  const { settings, setSettingsOpen } = useSearchSettings();
   const [appsOpen, setAppsOpen] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<"about" | "privacy" | null>(null);
   const [cleared, setCleared] = useState(false);
   const appsRef = useRef<HTMLDivElement>(null);
@@ -46,6 +47,7 @@ export default function HomePage() {
     const handleClickOutside = (event: MouseEvent) => {
       if (appsRef.current && !appsRef.current.contains(event.target as Node)) {
         setAppsOpen(false);
+        setSessionOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -68,12 +70,15 @@ export default function HomePage() {
             <OozlyLogo size="nav" variant="brand" />
           </Link>
 
-          <div ref={appsRef} className="relative flex items-center gap-[5px] sm:gap-[8px]">
+          <div ref={appsRef} className="relative flex items-center gap-[6px] sm:gap-[8px]">
             <button
               type="button"
               aria-label="Oozly apps"
               aria-expanded={appsOpen}
-              onClick={() => setAppsOpen((prev) => !prev)}
+              onClick={() => {
+                setSessionOpen(false);
+                setAppsOpen((prev) => !prev);
+              }}
               className="flex size-[38px] sm:size-[40px] cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#edf4ff]"
             >
               <div className="relative size-[20px]">
@@ -90,6 +95,7 @@ export default function HomePage() {
               aria-label="Open Search Settings"
               onClick={() => {
                 setAppsOpen(false);
+                setSessionOpen(false);
                 setSettingsOpen(true);
               }}
               className="flex size-[38px] sm:size-[40px] cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#edf4ff]"
@@ -103,13 +109,61 @@ export default function HomePage() {
               </div>
             </button>
 
-            <div className="relative size-[32px] sm:size-[34px] shrink-0 overflow-hidden rounded-full border border-[#e5e7eb]">
-              <img
-                alt="Oozly account"
-                className="block size-full object-cover"
-                src="/search-assets/avatar.png"
-              />
-            </div>
+            <button
+              type="button"
+              aria-label="Search session & active engine profile"
+              aria-expanded={sessionOpen}
+              onClick={() => {
+                setAppsOpen(false);
+                setSessionOpen((prev) => !prev);
+              }}
+              className="flex h-[32px] sm:h-[34px] cursor-pointer items-center gap-[6px] rounded-full border border-[#e5e7eb] bg-white px-[10px] text-[12px] font-medium text-[#0f172a] transition-colors hover:bg-[#f8fafc]"
+            >
+              <span className="flex size-[18px] items-center justify-center rounded-full bg-[#1763cc] text-[10px] font-bold text-white">
+                O
+              </span>
+              <span className="hidden sm:inline text-[#354358]">Session</span>
+            </button>
+
+            {sessionOpen && (
+              <div className="absolute right-0 top-[48px] z-50 w-[248px] rounded-[16px] border border-[#e5e7eb] bg-white p-3 shadow-[0px_8px_24px_0px_rgba(15,23,42,0.08)]">
+                <p className="text-[10px] font-semibold tracking-[1px] text-[#536176] uppercase">
+                  Active Search Engine
+                </p>
+                <div className="mt-2 space-y-1.5 text-[12px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#536176]">Ranking</span>
+                    <span className="font-mono-code text-[11px] font-medium text-[#0f172a]">
+                      {settings.profile}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#536176]">Shard policy</span>
+                    <span className="font-mono-code text-[11px] font-medium text-[#0f172a]">
+                      {settings.partialPolicy}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 border-t border-[#e5e7eb] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSessionOpen(false);
+                      setSettingsOpen(true);
+                    }}
+                    className="flex-1 cursor-pointer rounded-[18px] border border-[#e5e7eb] bg-white py-1.5 text-[11px] font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+                  >
+                    Configure
+                  </button>
+                  <a
+                    href={STUDIO_URL}
+                    className="flex-1 rounded-[18px] bg-[#edf4ff] py-1.5 text-center text-[11px] font-semibold text-[#175fbe] hover:bg-[#d9e8ff]"
+                  >
+                    Studio ↗
+                  </a>
+                </div>
+              </div>
+            )}
 
             {appsOpen && (
               <div className="absolute right-0 top-[48px] z-50 w-[236px] rounded-[16px] border border-[#e5e7eb] bg-white p-2 shadow-[0px_8px_24px_0px_rgba(15,23,42,0.08)]">

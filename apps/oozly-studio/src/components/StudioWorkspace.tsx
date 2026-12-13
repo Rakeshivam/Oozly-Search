@@ -107,6 +107,22 @@ const MODULE_DESCRIPTIONS: Record<ModuleId, string> = {
 
 const SEARCH_WEB_URL = process.env.NEXT_PUBLIC_SEARCH_WEB_URL ?? "http://localhost:3000";
 
+const VALID_MODULE_IDS = new Set<ModuleId>([
+  "system-overview",
+  "service-health",
+  "crawl-jobs",
+  "crawler-workers",
+  "crawl-frontier",
+  "index-generations",
+  "index-shards",
+  "index-segments",
+  "indexing-throughput",
+  "search-analytics",
+  "query-latency",
+  "zero-result-searches",
+  "ranking-diagnostics"
+]);
+
 function snapshotToHistoryPoint(snap: StudioTelemetrySnapshot): TelemetryHistoryPoint {
   const totalIndexedDocs = (snap.cluster?.latestManifests ?? []).reduce(
     (sum, m) => sum + m.totalLiveDocs,
@@ -176,6 +192,43 @@ export function StudioWorkspace({
   const [sseState, setSseState] = useState<"connecting" | "live" | "reconnecting">("connecting");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  const selectModule = useCallback((nextId: ModuleId, queryOverride?: string) => {
+    setActiveModule(nextId);
+    if (queryOverride !== undefined) {
+      setDiagQuerySeed(queryOverride);
+    }
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("tab", nextId);
+      if (queryOverride !== undefined) {
+        params.set("q", queryOverride);
+      } else if (nextId !== "ranking-diagnostics") {
+        params.delete("q");
+      }
+      const nextUrl = `${window.location.pathname}?${params.toString()}`;
+      window.history.pushState(null, "", nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("tab") as ModuleId | null;
+      const q = params.get("q");
+      if (tab && VALID_MODULE_IDS.has(tab)) {
+        setActiveModule(tab);
+      } else if (!tab) {
+        setActiveModule("system-overview");
+      }
+      if (q && q.trim()) {
+        setDiagQuerySeed(q.trim());
+      }
+    };
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, []);
 
   const pushSnapshot = useCallback((next: StudioTelemetrySnapshot) => {
     setSnapshot(next);
@@ -264,7 +317,7 @@ export function StudioWorkspace({
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setActiveModule(item.id);
+                    selectModule(item.id);
                     setMobileMenuOpen(false);
                   }}
                   className={`flex w-fit items-center whitespace-nowrap transition-colors ${
@@ -301,7 +354,7 @@ export function StudioWorkspace({
       </div>
 
       <div
-        className="flex items-center gap-[8px] border-t pt-[10px]"
+        className="flex items-center gap-[8px] border-t pt-[10px] pb-[34px] lg:pb-[10px]"
         style={{ borderColor: "var(--studio-border)" }}
       >
         <FigmaIcon name="imgRoleAvatarDesktop" size={30} />
@@ -488,7 +541,11 @@ export function StudioWorkspace({
             <SystemOverviewModule
               snapshot={snapshot}
               history={history}
-              onSelectModule={(id) => setActiveModule(id as ModuleId)}
+              onSelectModule={(id) => {
+                if (VALID_MODULE_IDS.has(id as ModuleId)) {
+                  selectModule(id as ModuleId);
+                }
+              }}
             />
           )}
           {activeModule === "service-health" && (
@@ -570,6 +627,7 @@ export function StudioWorkspace({
               history={history}
               errorMessage={analyticsErr}
               onRefresh={handleManualRefresh}
+              onOpenRankingDiag={(q) => selectModule("ranking-diagnostics", q)}
             />
           )}
           {activeModule === "query-latency" && (
@@ -586,10 +644,7 @@ export function StudioWorkspace({
               history={history}
               errorMessage={analyticsErr}
               onRefresh={handleManualRefresh}
-              onOpenRankingDiag={(q) => {
-                setDiagQuerySeed(q);
-                setActiveModule("ranking-diagnostics");
-              }}
+              onOpenRankingDiag={(q) => selectModule("ranking-diagnostics", q)}
             />
           )}
           {activeModule === "ranking-diagnostics" && (

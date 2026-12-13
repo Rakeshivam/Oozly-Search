@@ -22,7 +22,7 @@ interface DropdownOption {
 
 export function SearchBox({
   initialValue = "",
-  placeholder = "Search anything on Oozly — people, topics, news, docs, or code",
+  placeholder = "Search the web with Oozly",
   size = "hero",
   autoFocus = false,
   onSubmitQuery

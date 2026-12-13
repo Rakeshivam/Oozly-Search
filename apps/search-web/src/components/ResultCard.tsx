@@ -163,7 +163,7 @@ interface RankSignalBar {
   contributionText?: string;
 }
 
-function buildSignalBars(hit: CandidateHitDto): RankSignalBar[] {
+function buildSignalBars(hit: CandidateHitDto, hasDate: boolean): RankSignalBar[] {
   const components: SearchExplanationComponent[] = Array.isArray(hit.explanation?.components)
     ? hit.explanation.components
     : [];
@@ -194,24 +194,40 @@ function buildSignalBars(hit: CandidateHitDto): RankSignalBar[] {
     });
   }
 
+  if (hit.shardId < 0 || hit.source === "live_web") {
+    const bars: RankSignalBar[] = [
+      {
+        title: "Live Web Discovery",
+        tag: "External index",
+        description: "Retrieved dynamically because local shard matches were below threshold.",
+        pct: Math.max(36, Math.min(94, Math.round(hit.score * 90))),
+        contributionText: hit.score.toFixed(2)
+      },
+      {
+        title: "Query overlap",
+        tag: "Title & snippet",
+        description: "Matched against page title and summary text.",
+        pct: Math.max(28, Math.min(82, Math.round(hit.score * 75)))
+      }
+    ];
+    if (hasDate) {
+      bars.push({
+        title: "Published timestamp",
+        tag: "Metadata",
+        description: "Publication date extracted from source metadata.",
+        pct: 48
+      });
+    }
+    return bars;
+  }
+
   return [
     {
-      title: "Keyword match",
-      tag: "BM25F",
-      description: "Matches across the title and page.",
-      pct: Math.max(40, Math.min(92, Math.round(hit.score * 10)))
-    },
-    {
-      title: "Word order",
-      tag: "Phrase",
-      description: "Query words appear close together.",
-      pct: Math.max(30, Math.min(78, Math.round(hit.score * 7.5)))
-    },
-    {
-      title: "How recent",
-      tag: "Freshness",
-      description: "Recently updated pages get a small boost.",
-      pct: 54
+      title: "Shard relevance",
+      tag: hit.explanation?.profile ?? "BM25F",
+      description: "Combined term frequency, field weight, and corpus IDF across indexed shards.",
+      pct: Math.max(24, Math.min(94, Math.round(hit.score * 10))),
+      contributionText: hit.score.toFixed(2)
     }
   ];
 }
@@ -226,7 +242,7 @@ export function ResultCard({ hit, query, onFilterDomain }: ResultCardProps) {
   const dateLabel = formatDate(hit.publishedAt);
   const faviconBg = getSitePaletteColor(displayHost);
   const faviconChar = (displayHost.replace(/^www\./i, "").charAt(0) || "O").toUpperCase();
-  const signalBars = buildSignalBars(hit);
+  const signalBars = buildSignalBars(hit, Boolean(dateLabel));
 
   return (
     <article className="flex w-full flex-col gap-[8px] rounded-[14px] border border-[#e5e7eb] bg-white p-[14px] sm:px-[19px] sm:py-[17px]">

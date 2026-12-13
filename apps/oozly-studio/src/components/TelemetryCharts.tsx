@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, type ReactNode } from "react";
+import React, { useId, useState, type ReactNode } from "react";
 
 export interface SeriesConfig {
   key: string;
@@ -48,6 +48,29 @@ interface AreaTelemetryChartProps {
   footer?: ReactNode;
 }
 
+function computeNiceMax(values: number[]): number {
+  const rawMax = values.length > 0 ? Math.max(...values, 0) : 0;
+  if (rawMax <= 0) return 4;
+  if (rawMax <= 4) return Math.max(1, Math.ceil(rawMax));
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const normalized = rawMax / magnitude;
+  const niceNormalized =
+    normalized <= 1.2 ? 1.2 : normalized <= 2 ? 2 : normalized <= 4 ? 4 : normalized <= 6 ? 6 : 10;
+  return niceNormalized * magnitude;
+}
+
+function formatTickValue(value: number, maxVal: number, unit: string): string {
+  if (value === 0) return `0${unit}`;
+  if (maxVal < 4) {
+    const formatted = Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, "");
+    return `${formatted}${unit}`;
+  }
+  if (value >= 10000) {
+    return `${new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(value)}${unit}`;
+  }
+  return `${Math.round(value)}${unit}`;
+}
+
 export function AreaTelemetryChart({
   title,
   subtitle,
@@ -58,15 +81,16 @@ export function AreaTelemetryChart({
   footer
 }: AreaTelemetryChartProps) {
   const gradPrefix = useId().replace(/:/g, "");
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const pointCount = labels.length;
 
   const allValues = series.flatMap((s) => s.values).filter((v) => Number.isFinite(v));
-  const maxVal = allValues.length > 0 ? Math.max(1, ...allValues) : 1;
+  const maxVal = computeNiceMax(allValues);
 
   const width = 560;
   const height = 128;
-  const padL = 42;
-  const padR = 8;
+  const padL = 44;
+  const padR = 10;
   const padT = 8;
   const padB = 20;
   const plotW = width - padL - padR;
@@ -81,20 +105,66 @@ export function AreaTelemetryChart({
       return { x, y, val };
     });
 
+  const handleSvgMouseMove = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (pointCount === 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((event.clientX - rect.left) / rect.width) * width;
+    if (pointCount === 1) {
+      setHoverIdx(0);
+      return;
+    }
+    const rel = Math.max(0, Math.min(1, (svgX - padL) / plotW));
+    setHoverIdx(Math.round(rel * (pointCount - 1)));
+  };
+
+  const activeIndex = hoverIdx !== null && hoverIdx < pointCount ? hoverIdx : null;
+  const hoverX =
+    activeIndex !== null
+      ? pointCount <= 1
+        ? padL + plotW / 2
+        : padL + (activeIndex / (pointCount - 1)) * plotW
+      : null;
+
   return (
     <div
-      className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
+      className="relative flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
       style={{
         backgroundColor: "var(--studio-surface)",
         borderColor: "var(--studio-border)"
       }}
     >
-      <div>
-        <h3 className="text-[13px] font-semibold leading-none text-[var(--studio-ink)]">{title}</h3>
-        {subtitle && (
-          <p className="mt-1.5 text-[10px] leading-none" style={{ color: "var(--studio-ink-secondary)" }}>
-            {subtitle}
-          </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-[13px] font-semibold leading-none text-[var(--studio-ink)]">{title}</h3>
+          {subtitle && (
+            <p className="mt-1.5 text-[10px] leading-none" style={{ color: "var(--studio-ink-secondary)" }}>
+              {subtitle}
+            </p>
+          )}
+        </div>
+        {activeIndex !== null && (
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-[6px] border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[9px] tabular-nums-metric">
+            <span className="font-mono-telemetry font-semibold text-[#0f172a]">
+              {labels[activeIndex]}
+            </span>
+            {series.map((s) => {
+              const raw = s.values[activeIndex];
+              const display =
+                raw === undefined || !Number.isFinite(raw)
+                  ? "—"
+                  : unit
+                    ? `${raw < 10 && !Number.isInteger(raw) ? raw.toFixed(1) : Math.round(raw)}${unit}`
+                    : raw.toLocaleString();
+              return (
+                <span key={s.key} className="inline-flex items-center gap-1 text-[#475569]">
+                  <span className="size-[6px] rounded-full" style={{ backgroundColor: s.color }} />
+                  <span>{s.label}:</span>
+                  <strong className="font-mono-telemetry text-[#0f172a]">{display}</strong>
+                </span>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -106,7 +176,12 @@ export function AreaTelemetryChart({
           {emptyMessage}
         </div>
       ) : (
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full overflow-visible cursor-crosshair"
+          onMouseMove={handleSvgMouseMove}
+          onMouseLeave={() => setHoverIdx(null)}
+        >
           <defs>
             {series.map((s) => (
               <linearGradient
@@ -125,7 +200,7 @@ export function AreaTelemetryChart({
 
           {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
             const y = padT + plotH * (1 - frac);
-            const tickVal = Math.round(maxVal * frac);
+            const tickVal = maxVal * frac;
             return (
               <g key={frac}>
                 <line
@@ -143,11 +218,23 @@ export function AreaTelemetryChart({
                   fontSize="8"
                   fill="#475569"
                 >
-                  {tickVal}{unit}
+                  {formatTickValue(tickVal, maxVal, unit)}
                 </text>
               </g>
             );
           })}
+
+          {hoverX !== null && (
+            <line
+              x1={hoverX}
+              y1={padT}
+              x2={hoverX}
+              y2={padT + plotH}
+              stroke="#94a3b8"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          )}
 
           {series.map((s) => {
             const coords = toCoords(s.values);
@@ -156,6 +243,7 @@ export function AreaTelemetryChart({
             const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(
               padT + plotH
             ).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+            const activePt = activeIndex !== null ? coords[activeIndex] : null;
 
             return (
               <g key={s.key}>
@@ -170,6 +258,16 @@ export function AreaTelemetryChart({
                 />
                 {coords.length === 1 && (
                   <circle cx={coords[0].x} cy={coords[0].y} r="3.5" fill={s.color} />
+                )}
+                {activePt && (
+                  <circle
+                    cx={activePt.x}
+                    cy={activePt.y}
+                    r="4"
+                    fill={s.color}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                  />
                 )}
               </g>
             );

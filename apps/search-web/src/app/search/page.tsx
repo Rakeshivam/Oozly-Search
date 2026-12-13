@@ -482,33 +482,50 @@ function SearchResultsInner() {
           </div>
         ) : data ? (
           <>
-            <p className="text-[13px] font-normal leading-[18px] text-[#536176]">
-              {data.partial
-                ? "Showing available results"
-                : `About ${data.totalHits.toLocaleString()} results in ${(Math.max(10, data.tookMillis) / 1000).toFixed(2)}s`}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-normal leading-[18px] text-[#536176]">
+              <span>
+                {data.partial && data.respondedShards > 0
+                  ? "Showing available results"
+                  : `About ${data.totalHits.toLocaleString()} results in ${(Math.max(10, data.tookMillis) / 1000).toFixed(2)}s`}
+              </span>
+              {data.liveAugmented && (
+                <span className="text-[11px] font-medium text-[#536176]">
+                  Includes live web
+                  {data.autoSeededCount && data.autoSeededCount > 0
+                    ? ` · ${data.autoSeededCount} queued to index`
+                    : ""}
+                </span>
+              )}
+            </div>
 
             {/* Partial failure alert */}
-            {data.partial && (
-              <div className="flex w-full items-start gap-[10px] rounded-[11px] border border-[#f2d592] bg-[#fffbeb] px-[13px] py-[12px]">
-                <div className="relative size-[19px] shrink-0 overflow-hidden" aria-hidden="true">
-                  <div className="absolute inset-[16.47%_11.96%_16.67%_11.96%]">
-                    <div className="absolute inset-[-5.14%_-4.52%]">
-                      <img
-                        alt=""
-                        className="block max-w-none size-full"
-                        src="/search-assets/icon-alert-warning.svg"
-                      />
+            {data.partial && (data.failedShards?.length ?? 0) > 0 && (
+              data.respondedShards === 0 && data.liveAugmented ? (
+                <div className="flex w-full items-center gap-[10px] rounded-[11px] border border-[#d9e8ff] bg-[#edf4ff] px-[13px] py-[10px] text-[12px] text-[#175fbe]">
+                  <span className="font-semibold">Live Web mode:</span>
+                  <span>Local index shards are offline; showing web results.</span>
+                </div>
+              ) : (
+                <div className="flex w-full items-start gap-[10px] rounded-[11px] border border-[#f2d592] bg-[#fffbeb] px-[13px] py-[12px]">
+                  <div className="relative size-[19px] shrink-0 overflow-hidden" aria-hidden="true">
+                    <div className="absolute inset-[16.47%_11.96%_16.67%_11.96%]">
+                      <div className="absolute inset-[-5.14%_-4.52%]">
+                        <img
+                          alt=""
+                          className="block max-w-none size-full"
+                          src="/search-assets/icon-alert-warning.svg"
+                        />
+                      </div>
                     </div>
                   </div>
+                  <div className="min-w-0 flex-1 text-[13px] leading-[18px]">
+                    <p className="font-semibold text-[#85460d]">Some results may be missing</p>
+                    <p className="mt-[3px] font-normal text-[#744517]">
+                      {data.respondedShards}/{data.expectedShards} search shards responded. You can still browse these results.
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1 text-[13px] leading-[18px]">
-                  <p className="font-semibold text-[#85460d]">Some results may be missing</p>
-                  <p className="mt-[3px] font-normal text-[#744517]">
-                    One of our search servers didn’t respond. You can still browse these results.
-                  </p>
-                </div>
-              </div>
+              )
             )}
 
             <div className="flex w-full flex-col gap-[12px]">
