@@ -18,15 +18,18 @@ import java.util.Map;
  */
 public final class PublicationDateExtractor {
 
-    private static final List<String> META_SELECTORS = List.of(
-            "meta[property=article:published_time i]",
-            "meta[property=og:article:published_time i]",
-            "meta[name=pubdate i]",
-            "meta[name=publishdate i]",
-            "meta[name=publish_date i]",
-            "meta[name=date i]",
-            "meta[name=dc.date.issued i]",
-            "meta[name=dcterms.created i]"
+    private static final List<String> META_PROPERTIES = List.of(
+            "article:published_time",
+            "og:article:published_time"
+    );
+
+    private static final List<String> META_NAMES = List.of(
+            "pubdate",
+            "publishdate",
+            "publish_date",
+            "date",
+            "dc.date.issued",
+            "dcterms.created"
     );
 
     private PublicationDateExtractor() {
@@ -34,12 +37,24 @@ public final class PublicationDateExtractor {
 
     public static Instant extract(Document doc, List<Map<String, Object>> jsonLdObjects) {
         if (doc != null) {
-            for (String selector : META_SELECTORS) {
-                Element el = doc.selectFirst(selector);
-                if (el != null) {
-                    Instant parsed = parseTimestamp(el.attr("content"));
-                    if (parsed != null) {
-                        return parsed;
+            var metaTags = doc.select("meta[content]");
+            for (String prop : META_PROPERTIES) {
+                for (Element el : metaTags) {
+                    if (prop.equalsIgnoreCase(el.attr("property").trim())) {
+                        Instant parsed = parseTimestamp(el.attr("content"));
+                        if (parsed != null) {
+                            return parsed;
+                        }
+                    }
+                }
+            }
+            for (String name : META_NAMES) {
+                for (Element el : metaTags) {
+                    if (name.equalsIgnoreCase(el.attr("name").trim())) {
+                        Instant parsed = parseTimestamp(el.attr("content"));
+                        if (parsed != null) {
+                            return parsed;
+                        }
                     }
                 }
             }

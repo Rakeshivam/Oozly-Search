@@ -217,7 +217,7 @@ class QueryConcurrencyAndChaosTest {
             }
         };
 
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 1024);
         server.createContext("/internal/shards/" + shardId + "/stats", ex -> {
             var req = mapper.readValue(ex.getRequestBody(), DistributedSearchContracts.ShardStatsRequest.class);
             ShardCorpusStats stats = GlobalCorpusStats.collectShardStats(List.of(view), new LinkedHashSet<>(req.analyzedTerms()));
@@ -254,7 +254,7 @@ class QueryConcurrencyAndChaosTest {
     }
 
     private HttpServer startControlPlane(List<ShardServer> shards, AtomicBoolean down) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 1024);
         server.createContext("/internal/cluster/routes", ex -> {
             if (down.get()) {
                 writeJson(ex, 503, Map.of("error", "INDEX_MANAGER_DOWN"));

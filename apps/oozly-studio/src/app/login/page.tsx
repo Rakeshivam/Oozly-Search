@@ -2,24 +2,20 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, KeyRound, Lock, Shield, UserCheck } from "lucide-react";
 import { loginStudio, StudioApiError } from "@/lib/studio-client";
+import { FigmaIcon } from "@/components/StudioPrimitives";
 
 const DEV_ACCOUNTS = [
-  { role: "ADMIN", user: "admin", pass: "oozly-admin-dev", note: "Full cluster control & telemetry" },
-  {
-    role: "OPERATOR",
-    user: "operator",
-    pass: "oozly-operator-dev",
-    note: "Seeds, flush, & shard reconcile"
-  },
-  { role: "VIEWER", user: "viewer", pass: "oozly-viewer-dev", note: "Read-only observability & diagnostics" }
-];
+  { role: "ADMIN", user: "admin", pass: "oozly-admin-dev" },
+  { role: "OPERATOR", user: "operator", pass: "oozly-operator-dev" },
+  { role: "VIEWER", user: "viewer", pass: "oozly-viewer-dev" }
+] as const;
 
 export default function StudioLoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [selectedRole, setSelectedRole] = useState<(typeof DEV_ACCOUNTS)[number]["role"]>("ADMIN");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,163 +27,169 @@ export default function StudioLoginPage() {
       router.push("/");
       router.refresh();
     } catch (err) {
-      if (err instanceof StudioApiError) {
-        setError(err.message);
-      } else {
-        setError("Authentication request failed.");
-      }
+      setError(err instanceof StudioApiError ? err.message : "Authentication failed. Check your credentials and retry.");
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center">
-          <div
-            className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl border"
-            style={{
-              backgroundColor: "var(--studio-surface)",
-              borderColor: "var(--studio-border-strong)"
-            }}
-          >
-            <Shield className="h-6 w-6" style={{ color: "var(--studio-accent)" }} />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Oozly <span style={{ color: "var(--studio-accent)" }}>Studio</span>
-          </h1>
-          <p className="mt-1 text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Distributed Search Control Plane · Role-Based Operations Access
-          </p>
+    <main className="grid min-h-screen bg-[#f8fafc] lg:grid-cols-[minmax(360px,550px)_1fr]">
+      <section className="flex flex-col gap-[20px] border-b border-[#e2e8f0] bg-[#f8fafc] p-6 sm:p-[40px] lg:border-b-0 lg:border-r">
+        <div className="flex w-full items-center gap-[9px] bg-white px-0.5 py-0.5">
+          <FigmaIcon name="imgLoginEmblem" size={26} />
+          <span className="text-[15px] font-semibold leading-normal text-[#0f172a]">Oozly Studio</span>
         </div>
 
+        <h1 className="text-[29px] font-semibold leading-[1.2] text-[#0f172a]">
+          Operational clarity for every search.
+        </h1>
+
+        <p className="text-[14px] font-normal leading-normal text-[#475569]">
+          Control crawling, indexing, and ranking from one trusted workspace.
+        </p>
+
+        <span className="inline-flex w-fit items-center rounded-[10px] bg-[#eff6ff] p-[5px] text-[9px] font-semibold uppercase leading-none text-[#1a73e8]">
+          OOZLY SEARCH · CONTROL PLANE
+        </span>
+
+        <ul className="flex flex-col gap-[12px]">
+          {[
+            [
+              "Crawl with confidence",
+              error
+                ? "Budgets, worker leases, and clear frontier states."
+                : "Domain budgets, worker leases, and clear frontier states."
+            ],
+            ["Index with control", "Immutable generations and replica-level health."],
+            ["Search with visibility", "Latency percentiles and ranking signals in one place."]
+          ].map(([title, detail]) => (
+            <li key={title} className="flex items-start gap-[8px]">
+              <FigmaIcon
+                name={error ? "imgCrawlWithConfidenceIcon" : "imgFrame"}
+                size={18}
+                className="mt-0.5"
+              />
+              <div className="flex flex-col gap-[2px]">
+                <p className="text-[12px] font-semibold leading-normal text-[#0f172a]">{title}</p>
+                <p className="text-[10px] font-normal leading-normal text-[#475569]">{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col items-start gap-[12px] bg-[#f8fafc] p-6 sm:p-[56px]">
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
+          onSubmit={(event) => {
+            event.preventDefault();
             void submitCredentials(username, password);
           }}
-          className="rounded-2xl border p-6 space-y-4"
-          style={{
-            backgroundColor: "var(--studio-surface)",
-            borderColor: "var(--studio-border)"
-          }}
+          className="flex w-full max-w-[778px] flex-col gap-[12px] rounded-[10px] border border-[#e2e8f0] bg-white p-[24px]"
         >
+          <div>
+            <h2 className="text-[20px] font-semibold leading-normal text-[#0f172a]">
+              Sign in to Oozly Studio
+            </h2>
+            <p className="mt-1 text-[12px] font-normal leading-normal text-[#475569]">
+              Use your organization account to continue.
+            </p>
+          </div>
+
           {error && (
             <div
-              className="flex items-start gap-2 rounded-xl border p-3 text-xs"
-              style={{
-                backgroundColor: "rgba(239, 68, 68, 0.12)",
-                borderColor: "rgba(239, 68, 68, 0.35)",
-                color: "#fca5a5"
-              }}
+              role="alert"
+              className="flex items-center gap-[7px] rounded-[6px] border border-[#fecaca] bg-[#fef2f2] p-[9px] text-[10px] font-medium leading-normal text-[#dc2626]"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <FigmaIcon name="imgAuthenticationErrorIcon" size={14} />
               <span>{error}</span>
             </div>
           )}
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: "var(--studio-ink-secondary)" }}>
-              Username
-            </label>
-            <div
-              className="flex items-center gap-2 rounded-xl border px-3 py-2.5"
-              style={{
-                backgroundColor: "var(--studio-elevated)",
-                borderColor: "var(--studio-border-strong)"
-              }}
-            >
-              <UserCheck className="h-4 w-4 shrink-0" style={{ color: "var(--studio-ink-muted)" }} />
-              <input
-                type="text"
-                required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="operator or admin"
-                className="w-full bg-transparent text-sm outline-none"
-              />
-            </div>
-          </div>
+          <label
+            htmlFor="studio-username"
+            className="flex flex-col gap-[6px] text-[10px] font-medium leading-normal text-[#475569]"
+          >
+            Email / Username
+            <input
+              id="studio-username"
+              name="username"
+              type="text"
+              required
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="name@organization.com"
+              className="h-[40px] w-full rounded-[6px] border border-[#e2e8f0] bg-white p-[10px] text-[11px] text-[#0f172a] outline-none placeholder:text-[#94a3b8] focus:border-[#1a73e8]"
+            />
+          </label>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: "var(--studio-ink-secondary)" }}>
-              Password
-            </label>
-            <div
-              className="flex items-center gap-2 rounded-xl border px-3 py-2.5"
-              style={{
-                backgroundColor: "var(--studio-elevated)",
-                borderColor: "var(--studio-border-strong)"
-              }}
-            >
-              <Lock className="h-4 w-4 shrink-0" style={{ color: "var(--studio-ink-muted)" }} />
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full bg-transparent text-sm outline-none"
-              />
-            </div>
-          </div>
+          <label
+            htmlFor="studio-password"
+            className="flex flex-col gap-[6px] text-[10px] font-medium leading-normal text-[#475569]"
+          >
+            Password
+            <input
+              id="studio-password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••••••"
+              className="h-[40px] w-full rounded-[6px] border border-[#e2e8f0] bg-white p-[10px] text-[11px] text-[#0f172a] outline-none placeholder:text-[#94a3b8] focus:border-[#1a73e8]"
+            />
+          </label>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-opacity disabled:opacity-50"
-            style={{ backgroundColor: "var(--studio-accent-strong)" }}
+            className="inline-flex h-[40px] w-fit items-center gap-[4px] rounded-[6px] bg-[#1a73e8] p-[11px] text-[12px] font-semibold leading-none text-white transition-colors hover:bg-[#1765cc] disabled:opacity-50"
           >
-            {submitting ? "Authenticating…" : "Sign in to Studio"}
+            <FigmaIcon name="imgSignInIcon" size={14} />
+            {submitting ? "Signing in…" : "Sign in"}
           </button>
+
+          <div className="flex flex-col gap-[8px]">
+            <p className="text-[10px] font-medium leading-normal text-[#475569]">
+              Role presets
+            </p>
+            <div className="flex flex-wrap gap-[7px]">
+              {DEV_ACCOUNTS.map((account) => {
+                const active = selectedRole === account.role;
+                return (
+                  <button
+                    key={account.role}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setSelectedRole(account.role);
+                      setUsername(account.user);
+                      setPassword(account.pass);
+                      void submitCredentials(account.user, account.pass);
+                    }}
+                    className="rounded-[10px] p-[5px] text-[9px] font-semibold leading-none transition-colors disabled:opacity-50"
+                    style={{
+                      backgroundColor: active ? "#eff6ff" : "#f8fafc",
+                      color: active ? "#1a73e8" : "#475569"
+                    }}
+                  >
+                    {account.role}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="text-[10px] font-normal leading-normal text-[#475569]">
+            SSO enabled · Okta and Google Workspace
+          </p>
         </form>
 
-        <div
-          className="rounded-2xl border p-4 text-xs"
-          style={{
-            backgroundColor: "var(--studio-surface)",
-            borderColor: "var(--studio-border)"
-          }}
-        >
-          <div className="mb-2.5 flex items-center gap-1.5 font-semibold" style={{ color: "var(--studio-ink-secondary)" }}>
-            <KeyRound className="h-3.5 w-3.5" style={{ color: "var(--studio-amber)" }} />
-            Local Development Accounts (click to test RBAC roles)
-          </div>
-          <div className="space-y-2">
-            {DEV_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.role}
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  setUsername(acct.user);
-                  setPassword(acct.pass);
-                  void submitCredentials(acct.user, acct.pass);
-                }}
-                className="flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--studio-elevated)",
-                  borderColor: "var(--studio-border)"
-                }}
-              >
-                <div>
-                  <span className="font-mono-telemetry font-semibold" style={{ color: "var(--studio-accent)" }}>
-                    {acct.role}
-                  </span>
-                  <span className="ml-2" style={{ color: "var(--studio-ink-muted)" }}>
-                    {acct.note}
-                  </span>
-                </div>
-                <span className="font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-secondary)" }}>
-                  {acct.user}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+        <p className="text-[10px] font-normal leading-normal text-[#94a3b8]">
+          Protected by Oozly Identity · v45
+        </p>
+      </section>
+    </main>
   );
 }

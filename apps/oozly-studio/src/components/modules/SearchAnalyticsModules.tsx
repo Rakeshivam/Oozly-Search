@@ -1,15 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import { Activity, AlertCircle, BarChart3, Play, SearchX, Sparkles } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import {
   type DiagnosticSearchResponse,
   runDiagnosticSearch,
   StudioApiError
 } from "@/lib/studio-client";
 import type { QueryAnalyticsResponse, TelemetryHistoryPoint } from "@/lib/types";
-import { AreaTelemetryChart, HorizontalBarChart } from "../TelemetryCharts";
+import { AreaTelemetryChart } from "../TelemetryCharts";
 import { SubsystemOfflineBanner } from "./CrawlerModules";
+import {
+  DistributionCard,
+  FigmaIcon,
+  MetricCard,
+  StudioTableCard,
+  StudioTableHeading
+} from "../StudioPrimitives";
 
 interface SearchAnalyticsModuleProps {
   analytics: QueryAnalyticsResponse | null;
@@ -21,17 +28,17 @@ interface SearchAnalyticsModuleProps {
 
 export function SearchAnalyticsModule({
   analytics,
+  history,
   errorMessage,
   onRefresh
 }: SearchAnalyticsModuleProps) {
-  const profileBars = Object.entries(analytics?.profileCounts ?? {}).map(([profile, count]) => ({
-    label: profile,
-    value: count,
-    color: "var(--studio-accent)"
-  }));
+  const uniqueRecentQueries = new Set(analytics?.recentQueries.map((query) => query.query) ?? []).size;
+  const profileEntries = Object.entries(analytics?.profileCounts ?? {});
+  const totalProfileCount = profileEntries.reduce((sum, [, count]) => sum + count, 0);
+  const recentQueries = analytics?.recentQueries ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Query Coordinator Unreachable"
@@ -40,97 +47,140 @@ export function SearchAnalyticsModule({
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Total Executed Searches
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {(analytics?.totalQueries ?? 0).toLocaleString()}
-          </p>
-        </div>
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Zero-Result Rate
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {((analytics?.zeroResultRate ?? 0) * 100).toFixed(1)}%
-          </p>
-        </div>
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Mean Query Latency
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {(analytics?.latency.avgMs ?? 0).toFixed(1)} ms
-          </p>
-        </div>
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Total searches"
+          value={(analytics?.totalQueries ?? 0).toLocaleString()}
+          detail="recorded queries"
+          icon="imgKpiIconTotalSearches"
+          tone="blue"
+        />
+        <MetricCard
+          label="Unique queries"
+          value={uniqueRecentQueries.toLocaleString()}
+          detail={`${recentQueries.length} recent samples`}
+          icon="imgKpiIconUniqueQueries"
+          tone="green"
+        />
+        <MetricCard
+          label="Zero results"
+          value={`${((analytics?.zeroResultRate ?? 0) * 100).toFixed(1)}%`}
+          detail={`${(analytics?.zeroResultQueries ?? 0).toLocaleString()} unmatched`}
+          icon="imgKpiIconZeroResultRate"
+          tone="green"
+        />
+        <MetricCard
+          label="Avg latency"
+          value={`${(analytics?.latency.avgMs ?? 0).toFixed(1)} ms`}
+          detail={`${analytics?.latency.sampleCount ?? 0} measured`}
+          icon="imgKpiIconAvgPerDay"
+          tone="blue"
+        />
       </div>
 
-      <HorizontalBarChart
-        title="Query Traffic by Ranking Profile"
-        subtitle="Real-time distribution across TF_IDF, BM25, BM25F, and FULL_COMPOSITE"
-        items={profileBars}
-        emptyMessage="Execute searches in Search Web or Ranking Diagnostics to record traffic."
-      />
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Search volume"
+          subtitle="Recent telemetry"
+          labels={history.map((point) => point.label)}
+          series={[
+            {
+              key: "search-volume",
+              label: "Search volume",
+              color: "#1a73e8",
+              values: history.map((point) => point.totalQueries)
+            }
+          ]}
+          emptyMessage="No search volume samples are available yet."
+        />
+        <DistributionCard
+          title="Profile mix"
+          subtitle="Current distribution"
+          rows={profileEntries.map(([profile, count]) => ({
+            label: profile,
+            value:
+              totalProfileCount > 0
+                ? `${Math.round((count / totalProfileCount) * 100)}% (${count})`
+                : String(count)
+          }))}
+          emptyMessage="No ranking profile distribution is available yet."
+        />
+      </div>
 
-      <div
-        className="overflow-hidden rounded-2xl border"
+      <section
+        className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
         style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
       >
-        <div className="border-b px-5 py-3.5" style={{ borderColor: "var(--studio-border)" }}>
-          <h2 className="text-sm font-semibold">Recent Search Execution Log</h2>
+        <div>
+          <h2 className="text-[13px] font-semibold leading-none text-[#0f172a]">
+            Search profile mix
+          </h2>
+          <p className="mt-1.5 text-[10px] leading-none text-[#475569]">Query share · recorded total</p>
         </div>
-
-        {!analytics || analytics.recentQueries.length === 0 ? (
-          <div className="p-8 text-center text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            No recent queries recorded by Query Coordinator yet.
-          </div>
+        {profileEntries.length === 0 ? (
+          <p className="py-2 text-[10px] text-[var(--studio-ink-muted)]">
+            No ranking profile share data recorded yet.
+          </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-ink-muted)" }}>
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Query</th>
-                  <th className="px-4 py-2.5 font-medium">Profile</th>
-                  <th className="px-4 py-2.5 font-medium">Total Hits</th>
-                  <th className="px-4 py-2.5 font-medium">Latency</th>
-                  <th className="px-4 py-2.5 font-medium">Executed At</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80 tabular-nums-metric">
-                {analytics.recentQueries.map((q) => (
-                  <tr key={q.queryId}>
-                    <td className="px-4 py-3 font-medium">{q.query}</td>
-                    <td className="px-4 py-3 font-mono-telemetry">{q.profile}</td>
-                    <td
-                      className="px-4 py-3 font-mono-telemetry"
-                      style={{ color: q.totalHits === 0 ? "var(--studio-amber)" : "var(--studio-emerald)" }}
-                    >
-                      {q.totalHits.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 font-mono-telemetry">
-                      {q.tookMillis} ms{q.partial ? " (partial)" : ""}
-                    </td>
-                    <td className="px-4 py-3 font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                      {new Date(q.executedAt).toLocaleTimeString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-2">
+            {profileEntries.map(([profile, count]) => {
+              const pct =
+                totalProfileCount > 0 ? Math.round((count / totalProfileCount) * 100) : 0;
+              return (
+                <div
+                  key={profile}
+                  className="grid grid-cols-[minmax(110px,1fr)_minmax(90px,110px)_48px] items-center gap-[6px]"
+                >
+                  <span className="truncate text-[10px] text-[#475569]">{profile}</span>
+                  <div className="h-[5px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                    <div
+                      className="h-full rounded-[3px] bg-[#1a73e8]"
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono-telemetry text-[9px] font-medium text-[#0f172a] tabular-nums-metric">
+                    {pct}%
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
-      </div>
+      </section>
+
+      <StudioTableCard
+        title="Recent query and event log"
+        empty={!analytics || recentQueries.length === 0}
+        emptyMessage="No recent queries recorded by Query Coordinator yet."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">TIME</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">QUERY</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">PROFILE</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">HITS / LATENCY</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {recentQueries.map((q) => (
+              <tr key={q.queryId}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  {new Date(q.executedAt).toLocaleTimeString([], { hour12: false })}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.query}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.profile}</td>
+                <td
+                  className="px-2.5 py-[6px] pr-0 font-mono-telemetry"
+                  style={{ color: q.totalHits === 0 ? "var(--studio-amber)" : "#475569" }}
+                >
+                  {q.totalHits.toLocaleString()} hits · {q.tookMillis} ms{q.partial ? " (partial)" : ""}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
@@ -143,19 +193,10 @@ export function QueryLatencyModule({
 }: SearchAnalyticsModuleProps) {
   const lat = analytics?.latency;
   const labels = history.map((h) => h.label);
-
-  const percentileBars = lat
-    ? [
-        { label: "P50 Median", value: lat.p50Ms, displayValue: `${lat.p50Ms.toFixed(1)} ms`, color: "#10b981" },
-        { label: "Mean Avg", value: lat.avgMs, displayValue: `${lat.avgMs.toFixed(1)} ms`, color: "#38bdf8" },
-        { label: "P95 Tail", value: lat.p95Ms, displayValue: `${lat.p95Ms.toFixed(1)} ms`, color: "#f59e0b" },
-        { label: "P99 Tail", value: lat.p99Ms, displayValue: `${lat.p99Ms.toFixed(1)} ms`, color: "#ef4444" },
-        { label: "Max Peak", value: lat.maxMs, displayValue: `${lat.maxMs.toFixed(1)} ms`, color: "#a78bfa" }
-      ]
-    : [];
+  const recentQueries = analytics?.recentQueries ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Query Coordinator Unreachable"
@@ -164,61 +205,111 @@ export function QueryLatencyModule({
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        {[
-          { label: "P50 Latency", value: `${(lat?.p50Ms ?? 0).toFixed(1)} ms` },
-          { label: "P95 Latency", value: `${(lat?.p95Ms ?? 0).toFixed(1)} ms` },
-          { label: "P99 Latency", value: `${(lat?.p99Ms ?? 0).toFixed(1)} ms` },
-          { label: "Sample Window", value: `${lat?.sampleCount ?? 0} queries` }
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="rounded-2xl border p-4"
-            style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-          >
-            <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-              <span>{card.label}</span>
-              <Activity className="h-3.5 w-3.5" style={{ color: "var(--studio-accent)" }} />
-            </div>
-            <p className="mt-2 font-mono-telemetry text-xl font-semibold tabular-nums-metric">
-              {card.value}
-            </p>
-          </div>
-        ))}
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="P50"
+          value={`${(lat?.p50Ms ?? 0).toFixed(1)} ms`}
+          detail="median latency"
+          icon="imgKpiIconP50"
+          tone="green"
+        />
+        <MetricCard
+          label="P95"
+          value={`${(lat?.p95Ms ?? 0).toFixed(1)} ms`}
+          detail="95th percentile"
+          icon="imgKpiIconP50"
+          tone="green"
+        />
+        <MetricCard
+          label="P99"
+          value={`${(lat?.p99Ms ?? 0).toFixed(1)} ms`}
+          detail="99th percentile"
+          icon="imgKpiIconP50"
+          tone="green"
+        />
+        <MetricCard
+          label="Max"
+          value={`${(lat?.maxMs ?? 0).toFixed(0)} ms`}
+          detail={`${lat?.sampleCount ?? 0} samples`}
+          icon="imgKpiIconMax"
+          tone="amber"
+        />
       </div>
 
-      <AreaTelemetryChart
-        title="Rolling Query Latency Quantiles (SSE Stream)"
-        subtitle="Two-phase scatter-gather + global top-K merge response time in milliseconds"
-        labels={labels}
-        unit=" ms"
-        series={[
-          { key: "p99", label: "P99", color: "#ef4444", values: history.map((h) => h.p99Ms) },
-          { key: "p95", label: "P95", color: "#f59e0b", values: history.map((h) => h.p95Ms) },
-          { key: "p50", label: "P50", color: "#10b981", values: history.map((h) => h.p50Ms) }
-        ]}
-      />
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Latency percentiles"
+          subtitle="Rolling P50 / P95 response time"
+          labels={labels}
+          unit=" ms"
+          series={[
+            { key: "p50", label: "P50", color: "#1a73e8", values: history.map((h) => h.p50Ms) },
+            { key: "p95", label: "P95", color: "#059669", values: history.map((h) => h.p95Ms) }
+          ]}
+        />
+        <DistributionCard
+          title="Latency by profile"
+          subtitle="Current distribution"
+          rows={[
+            { label: "Mean Avg", value: `${(lat?.avgMs ?? 0).toFixed(1)} ms` },
+            { label: "P95 Tail", value: `${(lat?.p95Ms ?? 0).toFixed(1)} ms` },
+            { label: "Samples", value: `${lat?.sampleCount ?? 0}` }
+          ]}
+        />
+      </div>
 
-      <HorizontalBarChart
-        title="Latency Distribution Benchmarks"
-        subtitle="Calculated across bounded ring of up to 2,000 coordinator executions"
-        items={percentileBars}
+      <StudioTableCard
+        title="Recent query and event log"
+        empty={recentQueries.length === 0}
         emptyMessage="No query latency samples collected yet."
-      />
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">TIME</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">QUERY</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">PROFILE</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">LATENCY</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {recentQueries.slice(0, 6).map((q) => (
+              <tr key={q.queryId}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  {new Date(q.executedAt).toLocaleTimeString([], { hour12: false })}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.query}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{q.profile}</td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {q.tookMillis} ms
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
 
 export function ZeroResultSearchesModule({
   analytics,
+  history,
   errorMessage,
   onRefresh,
   onOpenRankingDiag
 }: SearchAnalyticsModuleProps) {
   const zeroQueries = analytics?.topZeroResultQueries ?? [];
+  const maxQueryCount = Math.max(1, ...zeroQueries.map((query) => query.count));
+  const lastDayTimestamp = Date.now() - 24 * 60 * 60 * 1000;
+  const zeroResultHistory = history.filter(
+    (point) =>
+      point.zeroResultQueries !== null &&
+      Date.parse(point.timestamp) >= lastDayTimestamp
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Query Coordinator Unreachable"
@@ -227,98 +318,168 @@ export function ZeroResultSearchesModule({
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Zero-Result Search Count
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric" style={{ color: "var(--studio-amber)" }}>
-            {(analytics?.zeroResultQueries ?? 0).toLocaleString()}
-          </p>
-        </div>
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Zero-Result Share of Total Traffic
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {((analytics?.zeroResultRate ?? 0) * 100).toFixed(2)}%
-          </p>
-        </div>
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Zero-result rate"
+          value={analytics ? `${(analytics.zeroResultRate * 100).toFixed(1)}%` : "—"}
+          detail="current analytics window"
+          icon="imgKpiIconZeroResultRate"
+          tone="amber"
+        />
+        <MetricCard
+          label="Queries affected"
+          value={analytics?.zeroResultQueries.toLocaleString() ?? "—"}
+          detail="unique queries"
+          icon="imgKpiIconZeroResultRate"
+          tone="blue"
+        />
+        <MetricCard
+          label="Recoverable gaps"
+          value={zeroQueries.length.toLocaleString()}
+          detail="tracked patterns"
+          icon="imgKpiIconRecoverableGaps"
+          tone="green"
+        />
+        <MetricCard
+          label="Change"
+          value="—"
+          detail="prior-period unavailable"
+          icon="imgKpiIconChange"
+          tone="green"
+        />
       </div>
 
-      <div
-        className="overflow-hidden rounded-2xl border"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-      >
-        <div className="flex items-center gap-2 border-b px-5 py-3.5" style={{ borderColor: "var(--studio-border)" }}>
-          <SearchX className="h-4 w-4" style={{ color: "var(--studio-amber)" }} />
-          <h2 className="text-sm font-semibold">Unmatched & Coverage-Gap Queries</h2>
-        </div>
-
-        {zeroQueries.length === 0 ? (
-          <div className="p-8 text-center text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            No zero-result searches recorded. Gaps appear automatically when queries return 0 hits.
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Zero-result trend"
+          subtitle="Last 24 hours"
+          labels={zeroResultHistory.map((point) => point.label)}
+          series={[
+            {
+              key: "zero-results",
+              label: "Zero-result trend",
+              color: "#1a73e8",
+              values: zeroResultHistory.map((point) => point.zeroResultQueries ?? 0)
+            }
+          ]}
+          emptyMessage="No zero-result trend samples are available yet."
+        />
+        <section className="studio-panel flex min-h-[211px] min-w-0 flex-col gap-[9px] overflow-hidden rounded-[9px] p-[14px]">
+          <div>
+            <h2 className="text-[13px] font-semibold leading-none text-[#0f172a]">Top query gaps</h2>
+            <p className="mt-1.5 text-[10px] leading-none text-[var(--studio-ink-secondary)]">
+              Current distribution
+            </p>
           </div>
-        ) : (
-          <table className="w-full text-left text-xs">
-            <thead style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-ink-muted)" }}>
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Query String</th>
-                <th className="px-4 py-2.5 font-medium">Frequency</th>
-                <th className="px-4 py-2.5 font-medium">Last Profile</th>
-                <th className="px-4 py-2.5 font-medium">Last Seen</th>
-                <th className="px-4 py-2.5 font-medium">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 tabular-nums-metric">
-              {zeroQueries.map((zq) => (
-                <tr key={zq.query}>
-                  <td className="px-4 py-3 font-medium">{zq.query}</td>
-                  <td className="px-4 py-3 font-mono-telemetry">{zq.count}</td>
-                  <td className="px-4 py-3 font-mono-telemetry">{zq.profile}</td>
-                  <td className="px-4 py-3 font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                    {new Date(zq.lastSeenAt).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3">
+          {zeroQueries.length === 0 ? (
+            <p className="py-2 text-[10px] text-[var(--studio-ink-muted)]">
+              No top query gaps are available yet.
+            </p>
+          ) : (
+            zeroQueries.slice(0, 3).map((query) => (
+              <div
+                key={query.query}
+                className="grid h-[22px] grid-cols-[minmax(0,1fr)_88px_auto] items-center gap-[8px]"
+              >
+                <span className="min-w-0 truncate text-[9px] text-[var(--studio-ink-secondary)]" title={query.query}>
+                  {query.query}
+                </span>
+                <span className="h-[5px] w-full overflow-hidden rounded-[3px] bg-slate-100">
+                  <span
+                    className="block h-full rounded-[3px] bg-[var(--studio-amber)]"
+                    style={{ width: `${Math.min(100, (query.count / maxQueryCount) * 100)}%` }}
+                  />
+                </span>
+                {onOpenRankingDiag && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRankingDiag(query.query)}
+                    className="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] bg-[#eff6ff] px-[7px] py-[4px] text-[9px] font-semibold leading-none text-[var(--studio-accent)]"
+                  >
+                    <FigmaIcon name="imgDiagnoseIcon" size={12} />
+                    Diagnose
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+          <img
+            src="/studio-assets/imgLightSearchGapIllustration.svg"
+            alt=""
+            aria-hidden="true"
+            width={54}
+            height={42}
+            className="mt-auto"
+            draggable={false}
+          />
+        </section>
+      </div>
+
+      <StudioTableCard
+        title="Query opportunity log"
+        empty={zeroQueries.length === 0}
+        emptyMessage="No zero-result searches are recorded yet."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">QUERY</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">FREQUENCY</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">PROFILE</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">LAST SEEN</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {zeroQueries.map((zq) => (
+              <tr key={zq.query}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  <div className="flex items-center gap-2">
+                    <span>{zq.query}</span>
                     {onOpenRankingDiag && (
                       <button
                         type="button"
                         onClick={() => onOpenRankingDiag(zq.query)}
-                        className="rounded-lg border px-2.5 py-1 text-[11px] font-medium"
-                        style={{ borderColor: "var(--studio-border-strong)", color: "var(--studio-accent)" }}
+                        className="inline-flex items-center gap-1 rounded-[10px] bg-[#eff6ff] px-1.5 py-0.5 text-[8px] font-semibold text-[#1a73e8]"
                       >
                         Diagnose
                       </button>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                  </div>
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{zq.count}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{zq.profile}</td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {new Date(zq.lastSeenAt).toLocaleTimeString([], { hour12: false })}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
 
-export function RankingDiagnosticsModule({ initialQuery = "distributed search" }: { initialQuery?: string }) {
+export function RankingDiagnosticsModule({
+  initialQuery = "distributed search",
+  analytics = null
+}: {
+  initialQuery?: string;
+  analytics?: QueryAnalyticsResponse | null;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const [profile, setProfile] = useState("FULL_COMPOSITE");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DiagnosticSearchResponse | null>(null);
+  const [selectedHitIdx, setSelectedHitIdx] = useState(0);
 
   const execute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
     setRunning(true);
     setError(null);
+    setSelectedHitIdx(0);
     try {
       const res = await runDiagnosticSearch(query.trim(), profile, 10);
       setResult(res);
@@ -329,150 +490,228 @@ export function RankingDiagnosticsModule({ initialQuery = "distributed search" }
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <div
-        className="rounded-2xl border p-5"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-      >
-        <div className="mb-3 flex items-center gap-2">
-          <Sparkles className="h-4 w-4" style={{ color: "var(--studio-accent)" }} />
-          <h2 className="text-sm font-semibold">Live Ranking Profile & SearchExplanation Lab</h2>
-        </div>
+  const activeHit = result?.hits[selectedHitIdx] ?? result?.hits[0] ?? null;
+  const comps = activeHit?.explanation?.components ?? [];
+  const maxContrib = Math.max(
+    0.0001,
+    ...comps.map((c) => Math.abs(Number(c.weightedContribution ?? c.score ?? 0)))
+  );
+  const alternativeProfile = profile === "FULL_COMPOSITE" ? "BM25F" : "FULL_COMPOSITE";
+  const latestMs = result
+    ? `${result.tookMillis} ms`
+    : analytics
+      ? `${analytics.latency.p95Ms.toFixed(1)} ms`
+      : "—";
 
-        <form onSubmit={execute} className="grid gap-3 md:grid-cols-[1fr_240px_auto]">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Query expression (supports phrases & boolean operators)..."
-            className="rounded-xl border px-3.5 py-2 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--studio-elevated)",
-              borderColor: "var(--studio-border-strong)"
-            }}
-          />
-          <select
-            value={profile}
-            onChange={(e) => setProfile(e.target.value)}
-            className="rounded-xl border px-3 py-2 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--studio-elevated)",
-              borderColor: "var(--studio-border-strong)"
-            }}
-          >
-            <option value="FULL_COMPOSITE">FULL_COMPOSITE</option>
-            <option value="BM25F_PHRASE_PROXIMITY">BM25F_PHRASE_PROXIMITY</option>
-            <option value="BM25F">BM25F</option>
-            <option value="BM25">BM25</option>
-            <option value="TF_IDF">TF_IDF</option>
-          </select>
-          <button
-            type="submit"
-            disabled={running}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
-            style={{ backgroundColor: "var(--studio-accent-strong)" }}
-          >
-            <Play className="h-3.5 w-3.5" />
-            {running ? "Executing…" : "Explain Query"}
-          </button>
-        </form>
+  return (
+    <div className="space-y-[14px]">
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Active profile"
+          value={profile}
+          detail="production"
+          icon="imgKpiIconActiveProfile"
+          tone="blue"
+        />
+        <MetricCard
+          label="Alternative"
+          value={alternativeProfile}
+          detail="ready to test"
+          icon="imgKpiIconActiveProfile"
+          tone="neutral"
+        />
+        <MetricCard
+          label="Latest query"
+          value={latestMs}
+          detail={result ? `${result.respondedShards}/${result.expectedShards} shards` : "P95"}
+          icon="imgKpiIconLatestQuery"
+          tone="green"
+        />
+        <MetricCard
+          label="Signals"
+          value={String(comps.length > 0 ? comps.length : 5)}
+          detail="explainable"
+          icon="imgKpiIconActiveProfile"
+          tone="blue"
+        />
       </div>
 
-      {error && (
-        <div
-          className="flex items-start gap-2 rounded-2xl border p-4 text-xs"
-          style={{
-            backgroundColor: "rgba(239, 68, 68, 0.1)",
-            borderColor: "rgba(239, 68, 68, 0.35)",
-            color: "#fca5a5"
-          }}
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <section
+          className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
+          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {result && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            <span>
-              Total Hits: <strong className="text-slate-100">{result.totalHits}</strong>
-            </span>
-            <span className="font-mono-telemetry">Took {result.tookMillis} ms</span>
-            <span className="font-mono-telemetry">
-              Shards: {result.respondedShards}/{result.expectedShards}
-            </span>
+          <div>
+            <h2 className="text-[13px] font-semibold leading-none text-[#0f172a]">Ranking test</h2>
+            <p className="mt-1.5 text-[10px] leading-none text-[#475569]">
+              Compare FULL_COMPOSITE, BM25F, BM25, and TF_IDF.
+            </p>
           </div>
 
-          {result.hits.length === 0 ? (
-            <div
-              className="rounded-2xl border p-8 text-center text-xs"
-              style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)", color: "var(--studio-ink-muted)" }}
+          <form onSubmit={execute} className="flex flex-col gap-[9px]">
+            <label
+              className="flex h-[40px] items-center gap-[8px] rounded-[6px] border bg-white px-[10px]"
+              style={{ borderColor: "var(--studio-border)" }}
             >
-              Query matched 0 documents across responsive shards.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {result.hits.map((hit, idx) => {
-                const comps = hit.explanation?.components ?? [];
-                const barItems = comps.map((c, i) => ({
-                  label: `${c.signal ?? c.name ?? `Signal ${i + 1}`} (${
-                    c.description ?? (typeof c.details === "string" ? c.details : `score=${Number(c.score ?? 0).toFixed(3)}`)
-                  })`,
-                  value: Number(c.weightedContribution ?? c.score ?? 0),
-                  displayValue: `+${Number(c.weightedContribution ?? c.score ?? 0).toFixed(4)}`,
-                  color: i % 2 === 0 ? "#38bdf8" : "#10b981"
-                }));
+              <FigmaIcon name="imgRankingQueryInputIcon" size={16} />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Query expression (supports phrases & boolean operators)..."
+                aria-label="Ranking diagnostic query"
+                className="w-full bg-transparent text-[11px] text-[#0f172a] outline-none placeholder:text-[#475569]"
+              />
+            </label>
 
+            <label
+              className="flex h-[40px] items-center gap-[8px] rounded-[6px] border bg-white px-[10px]"
+              style={{ borderColor: "var(--studio-border)" }}
+            >
+              <FigmaIcon name="imgRankingProfileDropdownIcon" size={16} />
+              <select
+                value={profile}
+                onChange={(e) => setProfile(e.target.value)}
+                aria-label="Ranking profile"
+                className="w-full bg-transparent text-[11px] text-[#475569] outline-none"
+              >
+                <option value="FULL_COMPOSITE">FULL_COMPOSITE · BM25F · BM25 · TF_IDF</option>
+                <option value="BM25F_PHRASE_PROXIMITY">BM25F_PHRASE_PROXIMITY</option>
+                <option value="BM25F">BM25F</option>
+                <option value="BM25">BM25</option>
+                <option value="TF_IDF">TF_IDF</option>
+              </select>
+            </label>
+
+            <button
+              type="submit"
+              disabled={running}
+              className="inline-flex h-[40px] w-full items-center justify-center gap-[7px] rounded-[6px] bg-[var(--studio-accent)] px-[10px] text-[11px] font-semibold text-white transition-colors hover:bg-[#1765cc] disabled:opacity-50"
+            >
+              <FigmaIcon name="imgRunRankingDiagnosticIcon" size={15} className="brightness-0 invert" />
+              {running ? "Running Test…" : "Run Test"}
+            </button>
+          </form>
+        </section>
+
+        <section
+          className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
+          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+        >
+          <div>
+            <h2 className="text-[12px] font-semibold leading-none text-[#0f172a]">
+              SearchExplanation
+            </h2>
+            <p className="mt-1.5 text-[9px] leading-none text-[#475569]">
+              {activeHit
+                ? `Result #${selectedHitIdx + 1} · score ${activeHit.score.toFixed(4)}`
+                : "Submit a ranking test to inspect SearchExplanation signal contributions."}
+            </p>
+          </div>
+
+          {!activeHit ? (
+            <div className="flex flex-1 items-center justify-center rounded-[7px] border border-dashed border-[#e2e8f0] p-4 text-center text-[10px] text-[#94a3b8]">
+              Select Run Test to evaluate signal weights across shards.
+            </div>
+          ) : comps.length === 0 ? (
+            <pre className="font-mono-telemetry overflow-x-auto rounded-[7px] bg-[#f8fafc] p-2.5 text-[9px] text-[#475569]">
+              {JSON.stringify(activeHit.explanation ?? { score: activeHit.score }, null, 2)}
+            </pre>
+          ) : (
+            <div className="space-y-2">
+              {comps.map((c, idx) => {
+                const rawVal = Number(c.weightedContribution ?? c.score ?? 0);
+                const pct = Math.min(100, Math.max(4, Math.round((Math.abs(rawVal) / maxContrib) * 100)));
+                const label = c.signal ?? c.name ?? `Signal ${idx + 1}`;
                 return (
                   <div
-                    key={`${hit.shardId}-${hit.docId}`}
-                    className="rounded-2xl border p-4 space-y-3"
-                    style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+                    key={`${label}-${idx}`}
+                    className="grid grid-cols-[1fr_1fr_54px] items-center gap-[6px] text-[9px]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-lg font-mono-telemetry text-xs font-semibold"
-                          style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-accent)" }}
-                        >
-                          #{idx + 1}
-                        </span>
-                        <div>
-                          <h3 className="text-sm font-semibold">{hit.title || hit.docId}</h3>
-                          <p className="font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                            doc={hit.docId} · shard={hit.shardId} · replica={hit.replicaId}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1 font-mono-telemetry text-xs font-semibold">
-                        <BarChart3 className="h-3.5 w-3.5" style={{ color: "var(--studio-emerald)" }} />
-                        {hit.score.toFixed(4)}
-                      </span>
-                    </div>
-
-                    {barItems.length > 0 ? (
-                      <HorizontalBarChart
-                        title="Weighted Signal Contributions"
-                        items={barItems}
+                    <span className="truncate text-[#475569]" title={c.description ?? label}>
+                      {label}
+                    </span>
+                    <div className="h-[5px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                      <div
+                        className="h-full rounded-[3px] bg-[#1a73e8]"
+                        style={{ width: `${pct}%` }}
                       />
-                    ) : hit.explanation ? (
-                      <pre className="font-mono-telemetry overflow-x-auto rounded-xl bg-slate-950/60 p-3 text-[11px] text-slate-300">
-                        {JSON.stringify(hit.explanation, null, 2)}
-                      </pre>
-                    ) : (
-                      <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                        No SearchExplanation payload returned for this hit.
-                      </p>
-                    )}
+                    </div>
+                    <span className="text-right font-mono-telemetry font-medium text-[#0f172a] tabular-nums-metric">
+                      {rawVal.toFixed(3)}
+                    </span>
                   </div>
                 );
               })}
             </div>
           )}
+        </section>
+      </div>
+
+      {error && (
+        <div
+          className="flex items-start gap-2 rounded-[9px] border p-3 text-xs"
+          style={{
+            backgroundColor: "#fef2f2",
+            borderColor: "#fecaca",
+            color: "#dc2626"
+          }}
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
+
+      <StudioTableCard
+        title="Ranked results"
+        rightMeta={
+          result ? (
+            <span className="font-mono-telemetry text-[10px] text-[#475569]">
+              {result.totalHits} total · {result.tookMillis} ms
+            </span>
+          ) : undefined
+        }
+        empty={!result || result.hits.length === 0}
+        emptyMessage={
+          result
+            ? "Query matched 0 documents across responsive shards."
+            : "No test executed yet. Click Run Test above to populate ranked hits."
+        }
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconRank">RANK</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconDocument">DOCUMENT</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconScore">SCORE</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconProfile">PROFILE</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {(result?.hits ?? []).map((hit, idx) => {
+              const selected = idx === selectedHitIdx;
+              return (
+                <tr
+                  key={`${hit.shardId}-${hit.docId}`}
+                  onClick={() => setSelectedHitIdx(idx)}
+                  className={`cursor-pointer ${selected ? "bg-[#eff6ff]" : ""}`}
+                >
+                  <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">{idx + 1}</td>
+                  <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                    {hit.title || hit.docId}
+                  </td>
+                  <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                    {hit.score.toFixed(4)}
+                  </td>
+                  <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                    {hit.explanation?.profile ?? profile}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }

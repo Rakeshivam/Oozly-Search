@@ -293,6 +293,17 @@ function SearchResultsInner() {
                 <span className="rounded-md px-2 py-0.5 font-mono-code text-[11px]" style={{ backgroundColor: "var(--bg-subtle)" }}>
                   {settings.profile}
                 </span>
+                {data.liveAugmented && (
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[11px]"
+                    style={{ backgroundColor: "var(--bg-subtle)", color: "var(--accent-primary)" }}
+                  >
+                    + Live Web ({data.liveProviders?.join(", ") || "web"})
+                    {data.autoSeededCount && data.autoSeededCount > 0
+                      ? ` · queued ${data.autoSeededCount} URLs to Oozly Crawler`
+                      : ""}
+                  </span>
+                )}
               </div>
             ) : (
               <span />

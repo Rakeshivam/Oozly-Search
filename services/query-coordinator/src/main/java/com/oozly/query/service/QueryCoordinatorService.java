@@ -49,6 +49,9 @@ public class QueryCoordinatorService {
     private final RestClient restClient;
     private final QueryParser queryParser;
     private final QueryAnalyticsService analyticsService;
+    private final MetadataEnrichmentClient metadataEnrichmentClient;
+    private final LiveWebDiscoveryService liveWebDiscoveryService;
+    private final AutoSeedClient autoSeedClient;
     private final ExecutorService virtualExecutor = Executors.newVirtualThreadPerTaskExecutor();
     private final ConcurrentHashMap<String, InFlightContext> activeQueries = new ConcurrentHashMap<>();
 
@@ -57,7 +60,16 @@ public class QueryCoordinatorService {
             RestClient restClient,
             TextAnalyzer queryAnalyzer
     ) {
-        this(properties, restClient, queryAnalyzer, new QueryAnalyticsService());
+        this(properties, restClient, queryAnalyzer, new QueryAnalyticsService(), null, null, null);
+    }
+
+    public QueryCoordinatorService(
+            QueryCoordinatorProperties properties,
+            RestClient restClient,
+            TextAnalyzer queryAnalyzer,
+            QueryAnalyticsService analyticsService
+    ) {
+        this(properties, restClient, queryAnalyzer, analyticsService, null, null, null);
     }
 
     @Autowired
@@ -65,12 +77,18 @@ public class QueryCoordinatorService {
             QueryCoordinatorProperties properties,
             RestClient restClient,
             TextAnalyzer queryAnalyzer,
-            QueryAnalyticsService analyticsService
+            QueryAnalyticsService analyticsService,
+            MetadataEnrichmentClient metadataEnrichmentClient,
+            LiveWebDiscoveryService liveWebDiscoveryService,
+            AutoSeedClient autoSeedClient
     ) {
         this.properties = properties;
         this.restClient = restClient;
         this.queryParser = new QueryParser(queryAnalyzer);
         this.analyticsService = analyticsService != null ? analyticsService : new QueryAnalyticsService();
+        this.metadataEnrichmentClient = metadataEnrichmentClient;
+        this.liveWebDiscoveryService = liveWebDiscoveryService;
+        this.autoSeedClient = autoSeedClient;
     }
 
     public DistributedSearchContracts.DistributedSearchResponse executeSearch(
@@ -133,7 +151,32 @@ public class QueryCoordinatorService {
         }
 
         List<String> analyzedTerms = extractPositiveTerms(parsed);
-        DistributedSearchContracts.ClusterShardRoutesResponse routes = fetchClusterRoutes();
+        DistributedSearchContracts.ClusterShardRoutesResponse routes = null;
+        String routesError = null;
+        try {
+            routes = fetchClusterRoutes();
+        } catch (RuntimeException ex) {
+            if (!properties.liveDiscoveryEnabled()
+                    || partialPolicy == DistributedSearchContracts.PartialFailurePolicy.REQUIRE_ALL) {
+                throw ex;
+            }
+            routesError = ex.getMessage() != null ? ex.getMessage() : "Index manager unreachable";
+            log.warn("Index manager unreachable under ALLOW_PARTIAL; falling back to live discovery: {}", routesError);
+        }
+
+        if (routes == null) {
+            List<Integer> failedAll = new ArrayList<>();
+            Map<Integer, String> reasonsAll = new LinkedHashMap<>();
+            for (int sid = 0; sid < properties.logicalShards(); sid++) {
+                failedAll.add(sid);
+                reasonsAll.put(sid, routesError);
+            }
+            return finalizeWithOptionalLiveDiscovery(
+                    effectiveQueryId, rawQuery, requestedWindow, boundedPage, boundedPageSize,
+                    domainFilter, dateFrom, dateTo, profileName, startNanos,
+                    0, failedAll, reasonsAll, List.of(), 0L
+            );
+        }
 
         InFlightContext ctx = new InFlightContext(routes);
         activeQueries.put(effectiveQueryId, ctx);
@@ -181,46 +224,126 @@ public class QueryCoordinatorService {
                     ? List.of()
                     : invokeRankingService(effectiveQueryId, fetchTopK, allCandidates);
 
+            List<DistributedSearchContracts.CandidateHitDto> enrichedHits = metadataEnrichmentClient != null
+                    ? metadataEnrichmentClient.enrichHits(mergedTopK)
+                    : mergedTopK;
+
             List<DistributedSearchContracts.CandidateHitDto> filtered = filterAndEnrichHits(
-                    mergedTopK, domainFilter, dateFrom, dateTo);
+                    enrichedHits, domainFilter, dateFrom, dateTo);
 
             long effectiveTotalHits = hasFilter ? filtered.size() : totalHits;
-            int fromIndex = Math.min(filtered.size(), (boundedPage - 1) * boundedPageSize);
-            int toIndex = Math.min(filtered.size(), fromIndex + boundedPageSize);
-            List<DistributedSearchContracts.CandidateHitDto> pagedHits = filtered.subList(fromIndex, toIndex);
-            int totalPages = effectiveTotalHits == 0L
-                    ? 0
-                    : (int) Math.ceil((double) effectiveTotalHits / boundedPageSize);
-
-            long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-            analyticsService.recordQuery(
-                    effectiveQueryId,
-                    rawQuery,
-                    profileName,
-                    effectiveTotalHits,
-                    tookMillis,
-                    !failedShards.isEmpty()
-            );
-            return new DistributedSearchContracts.DistributedSearchResponse(
-                    effectiveQueryId,
-                    rawQuery,
-                    requestedWindow,
-                    effectiveTotalHits,
-                    !failedShards.isEmpty(),
-                    false,
-                    properties.logicalShards(),
-                    respondedShards,
-                    failedShards,
-                    failureReasons,
-                    tookMillis,
-                    pagedHits,
-                    boundedPage,
-                    boundedPageSize,
-                    totalPages
+            return finalizeWithOptionalLiveDiscovery(
+                    effectiveQueryId, rawQuery, requestedWindow, boundedPage, boundedPageSize,
+                    domainFilter, dateFrom, dateTo, profileName, startNanos,
+                    respondedShards, failedShards, failureReasons, filtered, effectiveTotalHits
             );
         } finally {
             activeQueries.remove(effectiveQueryId);
         }
+    }
+
+    private DistributedSearchContracts.DistributedSearchResponse finalizeWithOptionalLiveDiscovery(
+            String effectiveQueryId,
+            String rawQuery,
+            int requestedWindow,
+            int boundedPage,
+            int boundedPageSize,
+            String domainFilter,
+            Instant dateFrom,
+            Instant dateTo,
+            String profileName,
+            long startNanos,
+            int respondedShards,
+            List<Integer> failedShards,
+            Map<Integer, String> failureReasons,
+            List<DistributedSearchContracts.CandidateHitDto> filtered,
+            long baseTotalHits
+    ) {
+        int fromIndex = Math.min(filtered.size(), (boundedPage - 1) * boundedPageSize);
+        int toIndex = Math.min(filtered.size(), fromIndex + boundedPageSize);
+        List<DistributedSearchContracts.CandidateHitDto> pagedHits = new ArrayList<>(filtered.subList(fromIndex, toIndex));
+
+        long effectiveTotalHits = baseTotalHits;
+        boolean liveAugmented = false;
+        List<String> liveProviders = List.of();
+        int autoSeededCount = 0;
+
+        if (shouldAugmentWithLiveWeb(boundedPage, filtered.size(), dateFrom, dateTo)) {
+            LiveWebDiscoveryService.LiveDiscoveryOutcome liveOutcome = liveWebDiscoveryService.discover(
+                    rawQuery,
+                    domainFilter,
+                    Math.max(boundedPageSize, properties.maxLiveResults())
+            );
+            if (!liveOutcome.hits().isEmpty()) {
+                Set<String> seenKeys = new LinkedHashSet<>();
+                for (DistributedSearchContracts.CandidateHitDto existing : filtered) {
+                    if (existing.docId() != null) {
+                        seenKeys.add(existing.docId());
+                    }
+                    if (existing.url() != null && !existing.url().isBlank()) {
+                        seenKeys.add(existing.url().trim());
+                    }
+                }
+
+                List<String> urlsToAutoSeed = new ArrayList<>();
+                int addedLive = 0;
+                for (DistributedSearchContracts.CandidateHitDto liveHit : liveOutcome.hits()) {
+                    String docKey = liveHit.docId();
+                    String urlKey = liveHit.url() != null ? liveHit.url().trim() : "";
+                    if ((docKey != null && seenKeys.contains(docKey))
+                            || (!urlKey.isEmpty() && seenKeys.contains(urlKey))) {
+                        continue;
+                    }
+                    if (docKey != null) {
+                        seenKeys.add(docKey);
+                    }
+                    if (!urlKey.isEmpty()) {
+                        seenKeys.add(urlKey);
+                        urlsToAutoSeed.add(urlKey);
+                    }
+                    if (pagedHits.size() < boundedPageSize) {
+                        pagedHits.add(liveHit);
+                    }
+                    addedLive++;
+                }
+                if (addedLive > 0) {
+                    liveAugmented = true;
+                    liveProviders = liveOutcome.providers();
+                    effectiveTotalHits = Math.max(effectiveTotalHits + addedLive, pagedHits.size());
+                    if (autoSeedClient != null) {
+                        autoSeededCount = autoSeedClient.enqueueAsync(urlsToAutoSeed);
+                    }
+                }
+            }
+        }
+
+        int totalPages = effectiveTotalHits == 0L
+                ? 0
+                : (int) Math.ceil((double) effectiveTotalHits / boundedPageSize);
+
+        long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        boolean partial = !failedShards.isEmpty();
+        analyticsService.recordQuery(effectiveQueryId, rawQuery, profileName, effectiveTotalHits, tookMillis, partial);
+        return new DistributedSearchContracts.DistributedSearchResponse(
+                effectiveQueryId,
+                rawQuery,
+                requestedWindow,
+                effectiveTotalHits,
+                partial,
+                false,
+                properties.logicalShards(),
+                respondedShards,
+                failedShards,
+                failureReasons,
+                tookMillis,
+                pagedHits,
+                boundedPage,
+                boundedPageSize,
+                totalPages,
+                liveAugmented,
+                liveProviders,
+                autoSeededCount
+        );
     }
 
     public boolean cancelQuery(String queryId) {
@@ -440,6 +563,15 @@ public class QueryCoordinatorService {
             ));
         }
         return result;
+    }
+
+    private boolean shouldAugmentWithLiveWeb(int boundedPage, int localFilteredCount, Instant dateFrom, Instant dateTo) {
+        return liveWebDiscoveryService != null
+                && properties.liveDiscoveryEnabled()
+                && boundedPage == 1
+                && dateFrom == null
+                && dateTo == null
+                && localFilteredCount < properties.minLocalHitsBeforeLiveFallback();
     }
 
     private static void checkCancelled(InFlightContext ctx, String queryId) {

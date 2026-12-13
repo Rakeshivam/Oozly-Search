@@ -105,6 +105,17 @@ services:
     depends_on:
       - prometheus
 
+  searxng:
+    image: searxng/searxng:latest
+    container_name: oozly-searxng
+    profiles: ["websearch"]
+    ports:
+      - "8888:8080"
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8888/
+
 volumes:
   postgres_data:
   minio_data:

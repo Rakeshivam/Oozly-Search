@@ -144,13 +144,22 @@ public final class QueryParser {
 
         private Query parseOrExpr() {
             List<Query> branches = new ArrayList<>();
-            branches.add(parseAndExpr());
+            Query first = parseAndExpr();
+            if (first != Query.MatchNoneQuery.INSTANCE) {
+                branches.add(first);
+            }
             while (hasNext() && peek().kind() == TokenKind.OR) {
                 LexToken orTok = consume();
                 if (!hasNext() || peek().kind() == TokenKind.RPAREN) {
                     throw new QueryParseException("Expected expression after OR", orTok.offset());
                 }
-                branches.add(parseAndExpr());
+                Query branch = parseAndExpr();
+                if (branch != Query.MatchNoneQuery.INSTANCE) {
+                    branches.add(branch);
+                }
+            }
+            if (branches.isEmpty()) {
+                return Query.MatchNoneQuery.INSTANCE;
             }
             if (branches.size() == 1) {
                 return branches.get(0);
@@ -164,7 +173,9 @@ public final class QueryParser {
         private Query parseAndExpr() {
             List<Query.BooleanQuery.BooleanClause> clauses = new ArrayList<>();
             ClauseEntry first = parseClauseEntry(false);
-            clauses.add(new Query.BooleanQuery.BooleanClause(first.occur(), first.query()));
+            if (first.query() != Query.MatchNoneQuery.INSTANCE) {
+                clauses.add(new Query.BooleanQuery.BooleanClause(first.occur(), first.query()));
+            }
 
             boolean sawExplicitAnd = false;
             boolean sawImplicitTerm = false;
@@ -187,14 +198,21 @@ public final class QueryParser {
                         clauses.set(0, new Query.BooleanQuery.BooleanClause(Query.BooleanQuery.Occur.MUST, prev));
                     }
                     ClauseEntry rhs = parseClauseEntry(true);
-                    clauses.add(new Query.BooleanQuery.BooleanClause(rhs.occur(), rhs.query()));
+                    if (rhs.query() != Query.MatchNoneQuery.INSTANCE) {
+                        clauses.add(new Query.BooleanQuery.BooleanClause(rhs.occur(), rhs.query()));
+                    }
                 } else {
                     sawImplicitTerm = true;
                     ClauseEntry rhs = parseClauseEntry(false);
-                    clauses.add(new Query.BooleanQuery.BooleanClause(rhs.occur(), rhs.query()));
+                    if (rhs.query() != Query.MatchNoneQuery.INSTANCE) {
+                        clauses.add(new Query.BooleanQuery.BooleanClause(rhs.occur(), rhs.query()));
+                    }
                 }
             }
 
+            if (clauses.isEmpty()) {
+                return Query.MatchNoneQuery.INSTANCE;
+            }
             if (clauses.size() == 1 && clauses.get(0).occur() != Query.BooleanQuery.Occur.MUST_NOT) {
                 return clauses.get(0).query();
             }

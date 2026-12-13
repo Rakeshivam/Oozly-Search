@@ -3,6 +3,20 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
+$EnvFile = Join-Path $Root ".env"
+if (Test-Path $EnvFile) {
+    Get-Content $EnvFile | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#") -and $line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+            $k = $matches[1]
+            $v = $matches[2].Trim()
+            if (-not [Environment]::GetEnvironmentVariable($k, "Process")) {
+                [Environment]::SetEnvironmentVariable($k, $v, "Process")
+            }
+        }
+    }
+}
+
 if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
     Write-Error "JDK 21 ('java') PATH par nahi mila. Pehle JDK 21 install karke terminal restart karein."
 }

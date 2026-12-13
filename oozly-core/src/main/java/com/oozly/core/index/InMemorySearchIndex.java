@@ -116,7 +116,19 @@ public final class InMemorySearchIndex implements SearchableSegment {
 
     @Override
     public int docFreq(IndexField field, String analyzedTerm) {
-        return fields.get(field).termDictionary().docFreq(analyzedTerm);
+        if (deletedDocs.isEmpty()) {
+            return fields.get(field).termDictionary().docFreq(analyzedTerm);
+        }
+        Optional<PostingsCursor> cursorOpt = liveCursor(field, analyzedTerm);
+        if (cursorOpt.isEmpty()) {
+            return 0;
+        }
+        PostingsCursor cursor = cursorOpt.get();
+        int count = 0;
+        while (cursor.nextDoc() != PostingsCursor.NO_MORE_DOCS) {
+            count++;
+        }
+        return count;
     }
 
     @Override

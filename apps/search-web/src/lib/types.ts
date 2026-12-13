@@ -42,6 +42,7 @@ export interface CandidateHitDto {
   url?: string | null;
   domain?: string | null;
   publishedAt?: string | null;
+  source?: string | null;
 }
 
 export interface DistributedSearchResponse {
@@ -60,6 +61,9 @@ export interface DistributedSearchResponse {
   page: number;
   pageSize: number;
   totalPages: number;
+  liveAugmented?: boolean;
+  liveProviders?: string[];
+  autoSeededCount?: number;
 }
 
 export interface SuggestItem {

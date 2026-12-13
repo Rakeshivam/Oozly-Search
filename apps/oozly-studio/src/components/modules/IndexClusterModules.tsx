@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, Database, GitCommit, HardDrive, Lock, RefreshCw } from "lucide-react";
 import {
   canPerformOperatorActions,
   flushIndexingShard,
@@ -14,8 +13,16 @@ import type {
   StudioRole,
   TelemetryHistoryPoint
 } from "@/lib/types";
-import { AreaTelemetryChart, HorizontalBarChart } from "../TelemetryCharts";
+import { AreaTelemetryChart } from "../TelemetryCharts";
 import { SubsystemOfflineBanner } from "./CrawlerModules";
+import {
+  DistributionCard,
+  FigmaIcon,
+  MetricCard,
+  StatusPill,
+  StudioTableCard,
+  StudioTableHeading
+} from "../StudioPrimitives";
 
 interface IndexClusterModuleProps {
   cluster: ClusterOverview | null;
@@ -29,12 +36,40 @@ interface IndexClusterModuleProps {
 export function IndexGenerationsModule({
   cluster,
   errorMessage,
-  onRefresh
+  onRefresh,
+  history
 }: IndexClusterModuleProps) {
   const generations = cluster?.recentGenerations ?? [];
+  const committedEntries = Object.entries(
+    cluster?.committedGenerationsByShard ?? { "0": 0, "1": 0, "2": 0 }
+  );
+  const committedValues = Object.values(cluster?.committedGenerationsByShard ?? {});
+  const currentGeneration =
+    committedValues.length > 0 ? Math.max(...committedValues) : null;
+  const totalLiveDocs = (cluster?.latestManifests ?? []).reduce(
+    (sum, manifest) => sum + manifest.totalLiveDocs,
+    0
+  );
+  const latestPublish = (cluster?.latestManifests ?? [])
+    .map((manifest) => manifest.publishedAt)
+    .filter(Boolean)
+    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
+  const generationHistory = history.filter(
+    (point) => point.manifestGeneration !== null
+  );
+
+  const shardDistRows = committedEntries.map(([shardId]) => {
+    const manifest = cluster?.latestManifests.find((m) => String(m.shardId) === shardId);
+    const docs = manifest?.totalLiveDocs ?? 0;
+    const share = totalLiveDocs > 0 ? Math.round((docs / totalLiveDocs) * 100) : 0;
+    return {
+      label: `Shard ${shardId}`,
+      value: `${docs.toLocaleString()} (${share}%)`
+    };
+  });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Index Manager Unreachable"
@@ -43,75 +78,131 @@ export function IndexGenerationsModule({
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {Object.entries(cluster?.committedGenerationsByShard ?? { "0": 0, "1": 0, "2": 0 }).map(
-          ([shardId, gen]) => {
-            const latest = cluster?.latestManifests.find((m) => String(m.shardId) === shardId);
-            return (
-              <div
-                key={shardId}
-                className="rounded-2xl border p-4"
-                style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-              >
-                <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                  <span>Shard {shardId} Committed Generation</span>
-                  <GitCommit className="h-4 w-4" style={{ color: "var(--studio-accent)" }} />
-                </div>
-                <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-                  gen v{gen}
-                </p>
-                <p className="mt-1 text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                  {latest
-                    ? `${latest.totalLiveDocs.toLocaleString()} live docs · ${latest.segments.length} segments`
-                    : "No manifest committed yet"}
-                </p>
-              </div>
-            );
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Current generation"
+          value={currentGeneration === null ? "—" : `v${currentGeneration}`}
+          detail={
+            latestPublish
+              ? `published ${new Date(latestPublish).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" })}`
+              : "no publish yet"
           }
-        )}
+          icon="imgKpiIconCurrentGeneration"
+          tone="green"
+        />
+        <MetricCard
+          label="Indexed docs"
+          value={totalLiveDocs.toLocaleString()}
+          detail={`${cluster?.latestManifests.length ?? 0} shards`}
+          icon="imgKpiIconIndexedDocs"
+          tone="blue"
+        />
+        <MetricCard
+          label="Last build"
+          value={
+            latestPublish
+              ? new Date(latestPublish).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" })
+              : "—"
+          }
+          detail={latestPublish ? new Date(latestPublish).toLocaleDateString() : "no build recorded"}
+          icon="imgKpiIconLastBuild"
+          tone="green"
+        />
+        <MetricCard
+          label="Manifests"
+          value={`${cluster?.latestManifests.length ?? 0} / ${committedEntries.length || 3}`}
+          detail="verified"
+          icon="imgKpiIconManifests"
+          tone="green"
+        />
       </div>
 
-      <div
-        className="overflow-hidden rounded-2xl border"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Generation history"
+          subtitle="Highest committed manifest generation"
+          labels={generationHistory.map((point) => point.label)}
+          series={[
+            {
+              key: "manifest-generation",
+              label: "Generation history",
+              color: "#1a73e8",
+              values: generationHistory.map((point) => point.manifestGeneration ?? 0)
+            }
+          ]}
+          emptyMessage="No committed generation history is available yet."
+        />
+        <DistributionCard
+          title="Documents per shard"
+          subtitle="Current distribution"
+          rows={shardDistRows}
+        />
+      </div>
+
+      <div className="grid gap-[10px] sm:grid-cols-3">
+        {committedEntries.map(([shardId, gen]) => {
+          const latest = cluster?.latestManifests.find((m) => String(m.shardId) === shardId);
+          return (
+            <div
+              key={shardId}
+              className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
+              style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+            >
+              <h3 className="text-[13px] font-semibold leading-none text-[#0f172a]">
+                Shard {shardId}
+              </h3>
+              <StatusPill className="w-fit rounded-[10px] p-[5px] text-[9px] leading-none" tone="green">
+                v{gen} · READY
+              </StatusPill>
+              <p className="font-mono-telemetry text-[15px] font-semibold leading-none text-[#0f172a] tabular-nums-metric">
+                {latest ? `${latest.totalLiveDocs.toLocaleString()} docs` : "0 docs"}
+              </p>
+              <p className="truncate font-mono-telemetry text-[9px] leading-none text-[#475569]">
+                manifest · {latest?.segments?.[0]?.segmentId ?? `shard-${shardId}.json`}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <StudioTableCard
+        title="Generation manifests"
+        empty={generations.length === 0}
+        emptyMessage="No published shard manifest generations found yet."
       >
-        <div className="border-b px-5 py-3.5" style={{ borderColor: "var(--studio-border)" }}>
-          <h2 className="text-sm font-semibold">Immutable Manifest Generation Log</h2>
-        </div>
-
-        {generations.length === 0 ? (
-          <div className="p-8 text-center text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            No published shard manifest generations found yet.
-          </div>
-        ) : (
-          <table className="w-full text-left text-xs">
-            <thead style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-ink-muted)" }}>
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Shard</th>
-                <th className="px-4 py-2.5 font-medium">Generation</th>
-                <th className="px-4 py-2.5 font-medium">Segments</th>
-                <th className="px-4 py-2.5 font-medium">Live Docs</th>
-                <th className="px-4 py-2.5 font-medium">Published At</th>
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconGeneration">GENERATION</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconShards">SHARDS</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconDocuments">DOCUMENTS</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconCreated">CREATED</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconStatus">STATUS</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {generations.map((g, idx) => (
+              <tr key={`${g.shardId}-${g.generation}-${idx}`}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  v{g.generation}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  Shard {g.shardId} ({g.segments.length} seg)
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {g.totalLiveDocs.toLocaleString()}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {new Date(g.publishedAt).toLocaleTimeString([], { hour12: false })}
+                </td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {g.generation === currentGeneration ? "CURRENT" : "READY"}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 tabular-nums-metric">
-              {generations.map((g) => (
-                <tr key={`${g.shardId}-${g.generation}`}>
-                  <td className="px-4 py-3 font-mono-telemetry">Shard {g.shardId}</td>
-                  <td className="px-4 py-3 font-mono-telemetry font-semibold" style={{ color: "var(--studio-accent)" }}>
-                    v{g.generation}
-                  </td>
-                  <td className="px-4 py-3 font-mono-telemetry">{g.segments.length}</td>
-                  <td className="px-4 py-3 font-mono-telemetry">{g.totalLiveDocs.toLocaleString()}</td>
-                  <td className="px-4 py-3 font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                    {new Date(g.publishedAt).toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
@@ -120,7 +211,8 @@ export function IndexShardsModule({
   cluster,
   role,
   errorMessage,
-  onRefresh
+  onRefresh,
+  history
 }: IndexClusterModuleProps) {
   const [busyShard, setBusyShard] = useState<number | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -135,6 +227,29 @@ export function IndexShardsModule({
       2
     ])
   ).sort((a, b) => a - b);
+
+  const lagForShard = (shardId: number) => {
+    const replicas = (cluster?.replicas ?? []).filter((replica) => replica.shardId === shardId);
+    if (replicas.length === 0) return null;
+    const committed = cluster?.committedGenerationsByShard[String(shardId)] ?? 0;
+    const oldestGeneration = Math.min(...replicas.map((replica) => replica.loadedGeneration));
+    return Math.max(0, committed - oldestGeneration);
+  };
+  const shardLag = [lagForShard(0), lagForShard(1), lagForShard(2)];
+  const lagHistory = history.filter(
+    (point) =>
+      point.shard0Lag !== null &&
+      point.shard1Lag !== null &&
+      point.shard2Lag !== null
+  );
+  const replicas = cluster?.replicas ?? [];
+  const healthyReplicas = replicas.filter((replica) => replica.status === "HEALTHY").length;
+  const targetReconcileShard =
+    shardIds.find((sid) => {
+      const lag = lagForShard(sid);
+      const shardReps = replicas.filter((r) => r.shardId === sid);
+      return (lag !== null && lag > 0) || shardReps.some((r) => r.status !== "HEALTHY");
+    }) ?? shardIds[0] ?? 0;
 
   const handleReconcile = async (shardId: number) => {
     if (!allowed) return;
@@ -152,7 +267,7 @@ export function IndexShardsModule({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Index Manager Unreachable"
@@ -161,27 +276,153 @@ export function IndexShardsModule({
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-          Logical shard partitioning (`docId hash % 3`) with active replica catch-up status.
-        </p>
-        {!allowed && (
-          <span
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px]"
-            style={{ borderColor: "var(--studio-border-strong)", color: "var(--studio-amber)" }}
-          >
-            <Lock className="h-3 w-3" />
-            Reconciliation requires OPERATOR/ADMIN
-          </span>
-        )}
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Healthy replicas"
+          value={`${healthyReplicas} / ${replicas.length}`}
+          detail={healthyReplicas === replicas.length ? "all healthy" : "one catching up"}
+          icon="imgKpiIconHealthyReplicas"
+          tone={healthyReplicas === replicas.length ? "green" : "amber"}
+        />
+        {[0, 1, 2].map((shardId) => (
+          <MetricCard
+            key={shardId}
+            label={`Shard ${shardId} lag`}
+            value={shardLag[shardId] === null ? "—" : `${shardLag[shardId]}`}
+            detail={shardLag[shardId] === null ? "no replica data" : "generations behind"}
+            icon={
+              shardId === 0
+                ? "imgKpiIconShard0Lag"
+                : shardId === 1
+                  ? "imgKpiIconShard1Lag"
+                  : "imgKpiIconShard2Lag"
+            }
+            tone={shardLag[shardId] === 0 ? "green" : shardLag[shardId] === null ? "neutral" : "red"}
+          />
+        ))}
+      </div>
+
+      {/* Mobile Shard Stack (matches Figma 3:3507 Index Shards · Mobile) */}
+      <div className="space-y-[9px] lg:hidden">
+        {shardIds.map((sid) => {
+          const shardReps = replicas.filter((r) => r.shardId === sid);
+          const lag = lagForShard(sid);
+          const healthy = shardReps.every((r) => r.status === "HEALTHY") && (lag === null || lag === 0);
+          return (
+            <div
+              key={sid}
+              className="flex flex-col gap-[7px] rounded-[9px] border border-[#e2e8f0] bg-white p-[12px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[12px] font-semibold text-[#0f172a]">Shard {sid}</h3>
+                <StatusPill className="rounded-[10px] p-[5px] text-[9px] leading-none" tone={healthy ? "green" : "red"}>
+                  {healthy ? "HEALTHY" : "UNHEALTHY"}
+                </StatusPill>
+              </div>
+              <p className="text-[10px] text-[#475569]">
+                Primary and replica · {lag ?? 0} gen lag
+              </p>
+              <button
+                type="button"
+                disabled={!allowed || busyShard === sid}
+                onClick={() => handleReconcile(sid)}
+                className="inline-flex h-[40px] w-full items-center justify-center gap-[6px] rounded-[6px] bg-[#1a73e8] px-3 text-[11px] font-semibold text-white disabled:opacity-40"
+              >
+                <FigmaIcon
+                  name="imgRefreshButtonActionIcon"
+                  size={14}
+                  className={`brightness-0 invert ${busyShard === sid ? "animate-spin" : ""}`}
+                />
+                {busyShard === sid ? "Reconciling…" : "Catch-Up Reconcile"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Replica catch-up"
+          subtitle="Difference between committed and loaded generations"
+          labels={lagHistory.map((point) => point.label)}
+          series={[
+            { key: "shard-0", label: "Shard 0", color: "#1a73e8", values: lagHistory.map((point) => point.shard0Lag ?? 0) },
+            { key: "shard-1", label: "Shard 1", color: "#059669", values: lagHistory.map((point) => point.shard1Lag ?? 0) },
+            { key: "shard-2", label: "Shard 2", color: "#d97706", values: lagHistory.map((point) => point.shard2Lag ?? 0) }
+          ]}
+          emptyMessage="Replica generation history is not available yet."
+        />
+
+        <section
+          className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
+          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+        >
+          <div>
+            <h3 className="text-[13px] font-semibold leading-none text-[#0f172a]">
+              Shard document balance
+            </h3>
+            <p className="mt-1.5 text-[10px] leading-none text-[#475569]">Current distribution</p>
+          </div>
+
+          <div className="space-y-2.5">
+            {shardIds.map((sid) => {
+              const shardReps = replicas.filter((r) => r.shardId === sid);
+              const lag = lagForShard(sid);
+              const healthy = shardReps.every((r) => r.status === "HEALTHY") && (lag === null || lag === 0);
+              const color = healthy ? "var(--studio-emerald)" : "var(--studio-crimson)";
+              const widthPct = healthy ? 98 : 60;
+              return (
+                <div key={sid} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-medium text-[#0f172a]">Shard {sid}</span>
+                    <StatusPill
+                      className="rounded-[10px] p-[5px] text-[9px] leading-none"
+                      tone={healthy ? "green" : "red"}
+                    >
+                      {healthy ? "HEALTHY" : "UNHEALTHY"}
+                    </StatusPill>
+                  </div>
+                  <div className="h-[5px] w-full max-w-[140px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                    <div
+                      className="h-full rounded-[3px]"
+                      style={{ width: `${widthPct}%`, backgroundColor: color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!allowed || busyShard === targetReconcileShard}
+              onClick={() => handleReconcile(targetReconcileShard)}
+              className="inline-flex items-center gap-[4px] rounded-[5px] bg-[#1a73e8] p-[7px] text-[9px] font-semibold leading-none text-white hover:bg-[#1765cc] disabled:opacity-40"
+            >
+              <FigmaIcon
+                name="imgRefreshButtonActionIcon"
+                size={13}
+                className={`brightness-0 invert ${busyShard !== null ? "animate-spin" : ""}`}
+              />
+              {busyShard !== null ? "Reconciling…" : "Catch-Up Reconcile"}
+            </button>
+            {!allowed && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-[#d97706]">
+                <FigmaIcon name="imgRbacLockIcon" size={12} />
+                Requires OPERATOR/ADMIN
+              </span>
+            )}
+          </div>
+        </section>
       </div>
 
       {statusMsg && (
         <div
-          className="rounded-xl border px-4 py-2.5 text-xs"
+          className="rounded-[7px] border px-3 py-2 text-[11px]"
           style={{
             backgroundColor: "var(--studio-surface)",
-            borderColor: "var(--studio-border-strong)",
+            borderColor: "var(--studio-border)",
             color: "var(--studio-accent)"
           }}
         >
@@ -189,104 +430,54 @@ export function IndexShardsModule({
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {shardIds.map((sid) => {
-          const committedGen = cluster?.committedGenerationsByShard[String(sid)] ?? 0;
-          const replicas = (cluster?.replicas ?? []).filter((r) => r.shardId === sid);
-          const manifest = cluster?.latestManifests.find((m) => m.shardId === sid);
-
-          return (
-            <div
-              key={sid}
-              className="rounded-2xl border p-4 space-y-3"
-              style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Database className="h-4 w-4" style={{ color: "var(--studio-accent)" }} />
-                  <h3 className="text-sm font-semibold">Shard {sid}</h3>
-                </div>
-                <span className="font-mono-telemetry text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                  committed v{committedGen}
-                </span>
-              </div>
-
-              <div className="text-xs tabular-nums-metric" style={{ color: "var(--studio-ink-secondary)" }}>
-                {manifest ? `${manifest.totalLiveDocs.toLocaleString()} docs · ${manifest.segments.length} segments` : "0 docs committed"}
-              </div>
-
-              <div className="space-y-2">
-                {replicas.length === 0 ? (
-                  <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                    No registered replicas for Shard {sid}.
-                  </p>
-                ) : (
-                  replicas.map((rep) => {
-                    const lagging = rep.loadedGeneration < committedGen;
-                    const healthy = rep.status === "HEALTHY";
-                    return (
-                      <div
-                        key={rep.replicaId}
-                        className="rounded-xl border p-2.5 text-xs"
-                        style={{
-                          backgroundColor: "var(--studio-elevated)",
-                          borderColor: "var(--studio-border)"
-                        }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono-telemetry font-medium">{rep.replicaId}</span>
-                          <span
-                            className="inline-flex items-center gap-1 font-mono-telemetry text-[11px]"
-                            style={{
-                              color: !healthy
-                                ? "var(--studio-crimson)"
-                                : lagging
-                                  ? "var(--studio-amber)"
-                                  : "var(--studio-emerald)"
-                            }}
-                          >
-                            {healthy ? (
-                              <CheckCircle2 className="h-3 w-3" />
-                            ) : (
-                              <AlertTriangle className="h-3 w-3" />
-                            )}
-                            {rep.status} · v{rep.loadedGeneration}
-                          </span>
-                        </div>
-                        {rep.lastError && (
-                          <p className="mt-1 truncate text-[11px]" style={{ color: "var(--studio-crimson)" }}>
-                            {rep.lastError}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <button
-                type="button"
-                disabled={!allowed || busyShard === sid}
-                onClick={() => handleReconcile(sid)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium disabled:opacity-40"
-                style={{
-                  borderColor: "var(--studio-border-strong)",
-                  color: "var(--studio-ink-secondary)"
-                }}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${busyShard === sid ? "animate-spin" : ""}`} />
-                Trigger Catch-up Reconciliation
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <StudioTableCard
+        title="Replica details"
+        empty={replicas.length === 0}
+        emptyMessage="No registered replicas found across logical shards."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconShard">SHARD</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconPrimary">COMMITTED</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconPrimary">REPLICA</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconLag">LAG</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconLastSync">STATUS</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {replicas.map((rep) => {
+              const committedGen = cluster?.committedGenerationsByShard[String(rep.shardId)] ?? 0;
+              const lag = Math.max(0, committedGen - rep.loadedGeneration);
+              return (
+                <tr key={rep.replicaId}>
+                  <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">{rep.shardId}</td>
+                  <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">v{committedGen}</td>
+                  <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                    {rep.replicaId} (v{rep.loadedGeneration})
+                  </td>
+                  <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{lag} gen</td>
+                  <td
+                    className="px-2.5 py-[6px] pr-0 font-mono-telemetry"
+                    style={{
+                      color: rep.status === "HEALTHY" ? "#059669" : "#dc2626"
+                    }}
+                  >
+                    {rep.status}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
 
 export function IndexSegmentsModule({
   cluster,
+  history,
   role,
   errorMessage,
   onRefresh
@@ -305,11 +496,21 @@ export function IndexSegmentsModule({
     }))
   );
 
-  const barItems = segmentRows.slice(0, 12).map((row) => ({
-    label: `S${row.shardId} · ${row.segmentId}`,
-    value: row.docCount,
-    color: "var(--studio-violet)"
-  }));
+  const totalSegmentDocs = segmentRows.reduce((sum, row) => sum + row.docCount, 0);
+  const averageSegmentDocs =
+    segmentRows.length > 0 ? Math.round(totalSegmentDocs / segmentRows.length) : 0;
+
+  const shardDocsRows = [0, 1, 2].map((sid) => {
+    const docs = segmentRows
+      .filter((row) => row.shardId === sid)
+      .reduce((sum, row) => sum + row.docCount, 0);
+    const pct = totalSegmentDocs > 0 ? Math.round((docs / totalSegmentDocs) * 100) : 0;
+    return {
+      sid,
+      docs,
+      pct
+    };
+  });
 
   const handleFlush = async (shardId: number) => {
     if (!allowed) return;
@@ -331,7 +532,7 @@ export function IndexSegmentsModule({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Index Manager Unreachable"
@@ -340,94 +541,145 @@ export function IndexSegmentsModule({
         />
       )}
 
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4"
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Active segments"
+          value={segmentRows.length.toLocaleString()}
+          detail={`${cluster?.latestManifests.length ?? 0} manifests`}
+          icon="imgKpiIconActiveSegments"
+          tone="blue"
+        />
+        <MetricCard
+          label="Avg density"
+          value={averageSegmentDocs.toLocaleString()}
+          detail="docs per segment"
+          icon="imgKpiIconAvgDensity"
+          tone="green"
+        />
+        <MetricCard
+          label="Flush queue"
+          value="On demand"
+          detail="per shard"
+          icon="imgKpiIconFlushQueue"
+          tone="amber"
+        />
+        <MetricCard
+          label="Compaction"
+          value="Idle"
+          detail="ready"
+          icon="imgKpiIconCompaction"
+          tone="neutral"
+        />
+      </div>
+
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Segment density"
+          subtitle="Recent telemetry snapshots"
+          labels={history.map((point) => point.label)}
+          series={[
+            {
+              key: "docs",
+              label: "Used",
+              color: "#1a73e8",
+              values: history.map((point) => point.totalIndexedDocs)
+            }
+          ]}
+          emptyMessage="Waiting for segment telemetry…"
+        />
+        <DistributionCard
+          title="Storage by shard"
+          subtitle="Current distribution"
+          rows={shardDocsRows.map((row) => ({
+            label: `Shard ${row.sid}`,
+            value: `${row.docs.toLocaleString()} docs (${row.pct}%)`
+          }))}
+        />
+      </div>
+
+      <section
+        className="flex flex-col gap-[9px] rounded-[9px] border p-[14px]"
         style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
       >
         <div>
-          <h2 className="text-sm font-semibold">Flush Active Indexer Segment Buffers</h2>
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Force immutable WAL + postings segment publication on Indexing Worker before scheduled batch threshold.
-          </p>
+          <h2 className="text-[13px] font-semibold leading-none text-[#0f172a]">
+            Shard segment density
+          </h2>
+          <p className="mt-1.5 text-[10px] leading-none text-[#475569]">Flush operations</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {[0, 1, 2].map((sid) => (
-            <button
+
+        <div className="space-y-2.5">
+          {shardDocsRows.map(({ sid, pct }) => (
+            <div
               key={sid}
-              type="button"
-              disabled={!allowed || flushingShard === sid}
-              onClick={() => handleFlush(sid)}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
-              style={{ borderColor: "var(--studio-border-strong)" }}
+              className="grid grid-cols-[minmax(60px,1fr)_minmax(90px,110px)_48px_auto] items-center gap-[7px]"
             >
-              <HardDrive className="h-3.5 w-3.5" style={{ color: "var(--studio-accent)" }} />
-              {flushingShard === sid ? `Flushing S${sid}…` : `Flush Shard ${sid}`}
-            </button>
+              <span className="text-[10px] font-medium text-[#0f172a]">Shard {sid}</span>
+              <div className="h-[5px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                <div
+                  className="h-full rounded-[3px] bg-[#1a73e8]"
+                  style={{ width: `${Math.max(8, pct)}%` }}
+                />
+              </div>
+              <span className="font-mono-telemetry text-[9px] text-[#475569] tabular-nums-metric">
+                {pct}%
+              </span>
+              <button
+                type="button"
+                disabled={!allowed || flushingShard === sid}
+                onClick={() => handleFlush(sid)}
+                className="inline-flex items-center gap-[4px] rounded-[10px] bg-[#eff6ff] p-[5px] text-[9px] font-semibold leading-none text-[#1a73e8] hover:bg-[#dbeafe] disabled:opacity-40"
+              >
+                <FigmaIcon
+                  name="imgRefreshButtonActionIcon"
+                  size={13}
+                  className={flushingShard === sid ? "animate-spin" : ""}
+                />
+                {flushingShard === sid ? `Flushing…` : `Flush Shard`}
+              </button>
+            </div>
           ))}
         </div>
-      </div>
 
-      {flushNotice && (
-        <div
-          className="rounded-xl border px-4 py-2.5 text-xs"
-          style={{
-            backgroundColor: "var(--studio-surface)",
-            borderColor: "var(--studio-border-strong)",
-            color: "var(--studio-emerald)"
-          }}
-        >
-          {flushNotice}
-        </div>
-      )}
-
-      <HorizontalBarChart
-        title="Documents per Published Segment"
-        subtitle="Active immutable segments across latest shard manifests"
-        items={barItems}
-        emptyMessage="No immutable segments published to latest manifests yet."
-      />
-
-      <div
-        className="overflow-hidden rounded-2xl border"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-      >
-        <div className="border-b px-5 py-3.5" style={{ borderColor: "var(--studio-border)" }}>
-          <h2 className="text-sm font-semibold">Active Segment Manifest Inventory</h2>
-        </div>
-
-        {segmentRows.length === 0 ? (
-          <div className="p-8 text-center text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            No published segments found across current shard manifests.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-ink-muted)" }}>
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Shard</th>
-                  <th className="px-4 py-2.5 font-medium">Gen</th>
-                  <th className="px-4 py-2.5 font-medium">Segment ID</th>
-                  <th className="px-4 py-2.5 font-medium">Live Docs</th>
-                  <th className="px-4 py-2.5 font-medium">MinIO Prefix</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80 tabular-nums-metric">
-                {segmentRows.map((row) => (
-                  <tr key={`${row.shardId}-${row.segmentId}`}>
-                    <td className="px-4 py-3 font-mono-telemetry">S{row.shardId}</td>
-                    <td className="px-4 py-3 font-mono-telemetry">v{row.generation}</td>
-                    <td className="px-4 py-3 font-mono-telemetry font-medium">{row.segmentId}</td>
-                    <td className="px-4 py-3 font-mono-telemetry">{row.docCount.toLocaleString()}</td>
-                    <td className="px-4 py-3 font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                      {row.minioPrefix}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {flushNotice && (
+          <div className="rounded-[7px] border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[10px] text-[#059669]">
+            {flushNotice}
           </div>
         )}
-      </div>
+      </section>
+
+      <StudioTableCard
+        title="Index segments"
+        empty={segmentRows.length === 0}
+        emptyMessage="No published segments found across current shard manifests."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconSegment">SEGMENT</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconShard">SHARD</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconDocs">DOCS</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconSize">GEN</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconCompaction">MINIO PREFIX</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {segmentRows.map((row) => (
+              <tr key={`${row.shardId}-${row.segmentId}`}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">{row.segmentId}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{row.shardId}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {row.docCount.toLocaleString()}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">v{row.generation}</td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {row.minioPrefix}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }
@@ -446,15 +698,16 @@ export function IndexingThroughputModule({
   const pipelineServices = services.filter(
     (s) => s.id === "document-processor" || s.id === "indexing-worker" || s.id === "index-manager"
   );
-
   const totalLiveDocs = (cluster?.latestManifests ?? []).reduce((sum, m) => sum + m.totalLiveDocs, 0);
-  const totalSegments = (cluster?.latestManifests ?? []).reduce(
-    (sum, m) => sum + m.segments.length,
-    0
-  );
+  const maxIndexLag = (cluster?.replicas ?? []).reduce((maxLag, replica) => {
+    const committed = cluster?.committedGenerationsByShard[String(replica.shardId)] ?? 0;
+    return Math.max(maxLag, committed - replica.loadedGeneration, 0);
+  }, 0);
+  const latestFetchedPages = history[history.length - 1]?.fetchedPages ?? 0;
+  const recentEvents = (cluster?.recentReconciliations ?? []).slice(0, 4);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {errorMessage && (
         <SubsystemOfflineBanner
           title="Index Manager Unreachable"
@@ -463,75 +716,94 @@ export function IndexingThroughputModule({
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Total Live Indexed Docs
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {totalLiveDocs.toLocaleString()}
-          </p>
-        </div>
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Active Immutable Segments
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {totalSegments}
-          </p>
-        </div>
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            Pipeline Services Healthy
-          </p>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {pipelineServices.filter((s) => s.status === "UP").length}/{pipelineServices.length}
-          </p>
-        </div>
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Indexed docs"
+          value={totalLiveDocs.toLocaleString()}
+          detail={`${cluster?.latestManifests.length ?? 0} shards`}
+          icon="imgKpiIconIndexedDocs"
+          tone="green"
+        />
+        <MetricCard
+          label="Fetched URLs"
+          value={latestFetchedPages.toLocaleString()}
+          detail="SSE live"
+          icon="imgKpiIconFetchedUrLs"
+          tone="blue"
+        />
+        <MetricCard
+          label="Index lag"
+          value={`${maxIndexLag} gen`}
+          detail="worst replica lag"
+          icon="imgKpiIconIndexLag"
+          tone={maxIndexLag === 0 ? "green" : "amber"}
+        />
+        <MetricCard
+          label="Event stream"
+          value={history.length > 0 ? "Connected" : "Idle"}
+          detail={`${history.length} samples`}
+          icon="imgKpiIconEventStream"
+          tone="green"
+        />
       </div>
 
-      <AreaTelemetryChart
-        title="Live Indexed Corpus & Fetched Pages Trend (SSE)"
-        subtitle="Cumulative documents across shard manifests vs crawler fetched corpus"
-        labels={labels}
-        series={[
-          { key: "indexed", label: "Indexed Docs", color: "#10b981", values: docsSeries },
-          { key: "fetched", label: "Crawled Fetched", color: "#38bdf8", values: fetchedSeries }
-        ]}
-      />
-
-      <div className="grid gap-4 md:grid-cols-3">
-        {pipelineServices.map((svc) => (
-          <div
-            key={svc.id}
-            className="rounded-2xl border p-4"
-            style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">{svc.name}</h3>
-              <span
-                className="font-mono-telemetry text-xs font-semibold"
-                style={{ color: svc.status === "UP" ? "var(--studio-emerald)" : "var(--studio-crimson)" }}
-              >
-                {svc.status}
-              </span>
-            </div>
-            <p className="mt-2 text-xs tabular-nums-metric" style={{ color: "var(--studio-ink-muted)" }}>
-              JVM Used: {svc.jvmMemoryUsedMb !== null ? `${svc.jvmMemoryUsedMb} MB` : "—"} ·{" "}
-              {svc.responseTimeMs ?? "—"} ms
-            </p>
-          </div>
-        ))}
+      <div className="grid gap-[12px] lg:grid-cols-2">
+        <AreaTelemetryChart
+          title="Indexed vs fetched · live SSE"
+          subtitle="SSE Live · recent telemetry"
+          labels={labels}
+          series={[
+            { key: "indexed", label: "Indexed", color: "#1a73e8", values: docsSeries },
+            { key: "fetched", label: "Fetched", color: "#059669", values: fetchedSeries }
+          ]}
+        />
+        <DistributionCard
+          title="Throughput by shard"
+          subtitle="Pipeline service probes"
+          rows={pipelineServices.map((svc) => ({
+            label: svc.name,
+            value: `${svc.status} · ${svc.responseTimeMs ?? "—"} ms`,
+            tone: svc.status === "UP" ? "green" : "amber"
+          }))}
+        />
       </div>
+
+      <StudioTableCard
+        title="Recent query and event log"
+        empty={recentEvents.length === 0}
+        emptyMessage="No recent indexing or reconciliation events recorded."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">TIME</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">EVENT</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">ACTOR</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">RESULT</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {recentEvents.map((entry) => (
+              <tr key={entry.id}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  {entry.createdAt
+                    ? new Date(entry.createdAt).toLocaleTimeString([], { hour12: false })
+                    : "—"}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {entry.action} (Shard {entry.shardId})
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {entry.replicaId ?? "svc-indexer"}
+                </td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {entry.details ?? "SUCCESS"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }

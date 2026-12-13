@@ -1,6 +1,7 @@
 package com.oozly.query.service;
 
 import com.oozly.contracts.search.DistributedSearchContracts;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -43,6 +44,7 @@ public class QueryAnalyticsService {
         this(Clock.systemUTC());
     }
 
+    @Autowired
     public QueryAnalyticsService(Clock clock) {
         this.clock = clock;
     }

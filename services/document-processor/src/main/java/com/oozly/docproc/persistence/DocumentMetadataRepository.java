@@ -5,17 +5,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.oozly.contracts.events.DocumentProcessedEvent;
 import com.oozly.contracts.events.EventEnvelope;
 import com.oozly.contracts.events.KafkaTopics;
+import com.oozly.contracts.search.DistributedSearchContracts;
 import com.oozly.docproc.core.fingerprint.SimHashFingerprinter;
 import com.oozly.docproc.core.model.ExtractedDocument;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.stereotype.Repository;
 
+import java.net.URI;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -204,6 +211,88 @@ public class DocumentMetadataRepository {
                 SET published_at = ?
                 WHERE id = ? AND published_at IS NULL
                 """, utc(now), id);
+    }
+
+    /**
+     * Batch-resolves canonical URLs, domains, descriptions, and publication timestamps
+     * for search hits by document ID.
+     */
+    public Map<String, DistributedSearchContracts.DocumentMetadataItem> findMetadataByDocIds(List<String> docIds) {
+        if (docIds == null || docIds.isEmpty()) {
+            return Map.of();
+        }
+        List<String> cleanIds = docIds.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .limit(250)
+                .toList();
+        if (cleanIds.isEmpty()) {
+            return Map.of();
+        }
+
+        String placeholders = String.join(",", Collections.nCopies(cleanIds.size(), "?"));
+        String sql = """
+                SELECT doc_id, canonical_url, final_url, meta_description, published_at
+                FROM docproc.document_metadata
+                WHERE doc_id IN (%s)
+                """.formatted(placeholders);
+
+        Map<String, DistributedSearchContracts.DocumentMetadataItem> results = new LinkedHashMap<>();
+        jdbc.query(sql, rs -> {
+            String docId = rs.getString("doc_id");
+            if (docId == null) {
+                return;
+            }
+            String trimmedId = docId.trim();
+            String finalUrl = rs.getString("final_url");
+            String canonicalUrl = rs.getString("canonical_url");
+            String effectiveUrl = resolveEffectiveUrl(finalUrl, canonicalUrl);
+            String domain = extractHost(effectiveUrl);
+            String metaDescription = rs.getString("meta_description");
+            Timestamp ts = rs.getTimestamp("published_at");
+            Instant publishedAt = ts != null ? ts.toInstant() : null;
+
+            results.put(trimmedId, new DistributedSearchContracts.DocumentMetadataItem(
+                    trimmedId,
+                    effectiveUrl,
+                    domain,
+                    metaDescription,
+                    publishedAt
+            ));
+        }, cleanIds.toArray());
+        return results;
+    }
+
+    private static String resolveEffectiveUrl(String finalUrl, String canonicalUrl) {
+        if (isHttpUrl(finalUrl)) {
+            return finalUrl.trim();
+        }
+        if (isHttpUrl(canonicalUrl)) {
+            return canonicalUrl.trim();
+        }
+        return canonicalUrl != null && !canonicalUrl.isBlank() ? canonicalUrl.trim() : finalUrl;
+    }
+
+    private static boolean isHttpUrl(String value) {
+        if (value == null) {
+            return false;
+        }
+        String trimmed = value.trim().toLowerCase(java.util.Locale.ROOT);
+        return trimmed.startsWith("http://") || trimmed.startsWith("https://");
+    }
+
+    private static String extractHost(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            String host = URI.create(url).getHost();
+            return host != null && !host.isBlank() ? host.toLowerCase(java.util.Locale.ROOT) : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private String toJson(Object value) {

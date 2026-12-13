@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Oozly geometric emblem">
+<path id="Vector" d="M12 2.8L20.2 7.4V16.6L12 21.2L3.8 16.6V7.4L12 2.8Z" fill="#EFF6FF" stroke-width="1.5" stroke="#1A73E8"/>
+<path id="Vector_2" d="M12 5.7L17.1 8.7L12 18.3L6.9 8.7L12 5.7Z" fill="#1A73E8"/>
+<g id="Vector_3">
+<path d="M12 5.7V18.3ZM6.9 8.7H17.1Z" fill="black"/>
+<path d="M12 5.7V18.3M6.9 8.7H17.1" stroke-width="1.25" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</svg>

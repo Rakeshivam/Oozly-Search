@@ -100,7 +100,7 @@ final class SegmentHandle implements SearchableSegment {
 
     @Override
     public int docFreq(IndexField field, String analyzedTerm) {
-        return resource.reader().docFreq(field, analyzedTerm);
+        return countLiveDocFreq(resource.reader(), committedDeleted, field, analyzedTerm);
     }
 
     @Override
@@ -124,6 +124,31 @@ final class SegmentHandle implements SearchableSegment {
         BitSet combined = (BitSet) committedDeleted.clone();
         combined.or(extraDeletes);
         return new ExtraDeletesView(resource.reader(), combined);
+    }
+
+    private static int countLiveDocFreq(SegmentReader reader, BitSet deleted, IndexField field, String analyzedTerm) {
+        if (deleted.isEmpty()) {
+            return reader.docFreq(field, analyzedTerm);
+        }
+        int liveDocs = reader.docCount() - deleted.cardinality();
+        if (liveDocs <= 0) {
+            return 0;
+        }
+        try {
+            Optional<PostingsCursor> cursorOpt = reader.postingsCursor(field, analyzedTerm, deleted);
+            if (cursorOpt.isEmpty()) {
+                return 0;
+            }
+            PostingsCursor cursor = cursorOpt.get();
+            int count = 0;
+            while (cursor.nextDoc() != PostingsCursor.NO_MORE_DOCS) {
+                count++;
+            }
+            return count;
+        } catch (IOException ex) {
+            throw new java.io.UncheckedIOException("Failed counting live docFreq for segment "
+                    + reader.metadata().segmentId(), ex);
+        }
     }
 
     private static Map<IndexField, Long> computeLiveTokenSums(SegmentReader reader, BitSet deleted) {
@@ -182,7 +207,7 @@ final class SegmentHandle implements SearchableSegment {
 
         @Override
         public int docFreq(IndexField field, String analyzedTerm) {
-            return reader.docFreq(field, analyzedTerm);
+            return countLiveDocFreq(reader, combinedDeleted, field, analyzedTerm);
         }
 
         @Override

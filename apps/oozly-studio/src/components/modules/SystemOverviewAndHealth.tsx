@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
-import { Activity, Cpu, Database, Globe, HeartPulse, ServerCrash } from "lucide-react";
 import type {
   StudioTelemetrySnapshot,
   TelemetryHistoryPoint
 } from "@/lib/types";
-import { AreaTelemetryChart, HorizontalBarChart } from "../TelemetryCharts";
+import { AreaTelemetryChart } from "../TelemetryCharts";
+import { FigmaIcon, MetricCard, StatusPill, StudioTableCard, StudioTableHeading } from "../StudioPrimitives";
 
 export function SystemOverviewModule({
   snapshot,
@@ -26,261 +26,397 @@ export function SystemOverviewModule({
   const upServices = (snapshot?.services ?? []).filter((s) => s.status === "UP").length;
   const totalServices = snapshot?.services.length ?? 0;
   const p95 = snapshot?.analytics?.latency.p95Ms ?? 0;
-
-  const profileBars = Object.entries(snapshot?.analytics?.profileCounts ?? {}).map(([k, v]) => ({
-    label: k,
-    value: v,
-    color: "var(--studio-accent)"
-  }));
-
-  const frontierBars = frontierCounts.map(([k, v]) => ({
-    label: k,
-    value: v,
-    color: k === "FAILED" ? "var(--studio-crimson)" : "var(--studio-emerald)"
-  }));
+  const p50 = snapshot?.analytics?.latency.p50Ms ?? 0;
+  const pendingUrls = snapshot?.crawler?.statusCounts?.PENDING ?? totalQueued;
+  const recentAudit = (snapshot?.cluster?.recentReconciliations ?? []).slice(0, 4);
+  const services = snapshot?.services ?? [];
+  const latestGen = Math.max(
+    0,
+    ...Object.values(snapshot?.cluster?.committedGenerationsByShard ?? { "0": 0 })
+  );
+  const formatCompact = (value: number) =>
+    new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 }).format(value);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-[14px]">
       {snapshot && snapshot.errors.length > 0 && (
         <div
-          className="rounded-2xl border p-4 text-xs"
+          className="rounded-[7px] border px-[12px] py-[9px] text-[11px]"
           style={{
-            backgroundColor: "rgba(245, 158, 11, 0.1)",
-            borderColor: "rgba(245, 158, 11, 0.3)",
-            color: "#fcd34d"
+            backgroundColor: "#fffbeb",
+            borderColor: "#fde68a",
+            color: "#92400e"
           }}
         >
-          <p className="font-semibold">Partial Backend Telemetry ({snapshot.errors.length} subsystems offline)</p>
-          <ul className="mt-1 list-disc pl-5 space-y-0.5">
-            {snapshot.errors.map((e) => (
-              <li key={e.subsystem}>
-                <strong>{e.subsystem}</strong>: {e.message}
-              </li>
-            ))}
-          </ul>
+          <p className="font-medium">
+            Degraded: {snapshot.errors.map((e) => `${e.subsystem} (${e.message})`).join(" · ")}
+          </p>
         </div>
       )}
 
-      {/* Top KPI Ribbon */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Indexed Docs"
+          value={formatCompact(totalLiveDocs)}
+          detail={
+            latestGen > 0
+              ? `v${latestGen} · ${snapshot?.cluster?.latestManifests.length ?? 0} shards`
+              : `${snapshot?.cluster?.latestManifests.length ?? 0} active shards`
+          }
+          icon="imgKpiIconIndexedDocs"
+          tone="green"
           onClick={() => onSelectModule("index-segments")}
-          className="rounded-2xl border p-4 text-left transition-colors hover:border-sky-500/40"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            <span>Indexed Documents</span>
-            <Database className="h-4 w-4" style={{ color: "var(--studio-emerald)" }} />
-          </div>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {totalLiveDocs.toLocaleString()}
-          </p>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-            Across {snapshot?.cluster?.latestManifests.length ?? 0} active shard manifests
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <MetricCard
+          label="Frontier URLs"
+          value={totalQueued.toLocaleString()}
+          detail={`${pendingUrls.toLocaleString()} pending`}
+          icon="imgKpiIconFrontierUrLs"
+          tone="blue"
           onClick={() => onSelectModule("crawl-frontier")}
-          className="rounded-2xl border p-4 text-left transition-colors hover:border-sky-500/40"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            <span>Crawl Frontier URLs</span>
-            <Globe className="h-4 w-4" style={{ color: "var(--studio-accent)" }} />
-          </div>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {totalQueued.toLocaleString()}
-          </p>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-            {snapshot?.crawler?.activeWorkers.length ?? 0} active worker lease owners
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <MetricCard
+          label="Search P95"
+          value={`${p95.toFixed(1)} ms`}
+          detail={`P50 ${p50.toFixed(1)} ms`}
+          icon="imgKpiIconSearchP95"
+          tone="green"
           onClick={() => onSelectModule("query-latency")}
-          className="rounded-2xl border p-4 text-left transition-colors hover:border-sky-500/40"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            <span>Search P95 Latency</span>
-            <Activity className="h-4 w-4" style={{ color: "var(--studio-amber)" }} />
-          </div>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {p95.toFixed(1)} ms
-          </p>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-            {(snapshot?.analytics?.totalQueries ?? 0).toLocaleString()} queries recorded
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <MetricCard
+          label="Services UP"
+          value={`${upServices} / ${totalServices}`}
+          detail={upServices === totalServices && totalServices > 0 ? "All healthy" : "Check service health"}
+          icon="imgKpiIconServicesUp"
+          tone={upServices === totalServices && totalServices > 0 ? "green" : "amber"}
           onClick={() => onSelectModule("service-health")}
-          className="rounded-2xl border p-4 text-left transition-colors hover:border-sky-500/40"
-          style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
-        >
-          <div className="flex items-center justify-between text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            <span>Cluster Microservices</span>
-            <HeartPulse
-              className="h-4 w-4"
-              style={{
-                color:
-                  totalServices > 0 && upServices === totalServices
-                    ? "var(--studio-emerald)"
-                    : "var(--studio-crimson)"
-              }}
-            />
-          </div>
-          <p className="mt-2 font-mono-telemetry text-2xl font-semibold tabular-nums-metric">
-            {upServices}/{totalServices} UP
-          </p>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-            Live Actuator probes every 3s via SSE
-          </p>
-        </button>
+        />
       </div>
 
-      {/* Charts grid */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-[12px] lg:grid-cols-2">
         <AreaTelemetryChart
-          title="Query Latency Stream (P50 vs P95)"
-          subtitle="Live rolling percentile curve pushed over SSE"
+          title="Search latency · P50 / P95"
+          subtitle="Recent telemetry snapshots"
           labels={history.map((h) => h.label)}
-          unit=" ms"
           series={[
-            { key: "p95", label: "P95", color: "#f59e0b", values: history.map((h) => h.p95Ms) },
-            { key: "p50", label: "P50", color: "#10b981", values: history.map((h) => h.p50Ms) }
+            { key: "p50", label: "P50", color: "#1a73e8", values: history.map((h) => h.p50Ms) },
+            { key: "p95", label: "P95", color: "#059669", values: history.map((h) => h.p95Ms) }
           ]}
         />
         <AreaTelemetryChart
-          title="Search & Corpus Scale Trend"
-          subtitle="Cumulative indexed documents vs executed queries"
+          title="Corpus activity"
+          subtitle="Current distribution & indexed docs"
           labels={history.map((h) => h.label)}
           series={[
             {
               key: "docs",
-              label: "Indexed Docs",
-              color: "#38bdf8",
+              label: "Total docs",
+              color: "#1a73e8",
               values: history.map((h) => h.totalIndexedDocs)
             },
             {
-              key: "queries",
+              key: "growth",
               label: "Queries",
-              color: "#a78bfa",
+              color: "#059669",
               values: history.map((h) => h.totalQueries)
             }
           ]}
+          footer={
+            <div className="space-y-1.5 border-t border-[#f1f5f9] pt-2 text-[9px]">
+              <div className="grid grid-cols-2 gap-[6px]">
+                <span className="text-[#475569]">Total Docs</span>
+                <span className="font-mono-telemetry text-[10px] font-semibold text-[#0f172a]">
+                  {formatCompact(totalLiveDocs)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-[6px]">
+                <span className="text-[#475569]">Active generation</span>
+                <span className="font-mono-telemetry text-[10px] font-semibold text-[#059669]">
+                  {latestGen > 0 ? `v${latestGen}` : "—"} · {snapshot?.cluster?.latestManifests.length ?? 0} shards
+                </span>
+              </div>
+            </div>
+          }
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <HorizontalBarChart
-          title="Crawl Frontier Lifecycle Breakdown"
-          items={frontierBars}
-          emptyMessage="Connect Crawler Coordinator (:8081) to observe crawl frontier states."
-        />
-        <HorizontalBarChart
-          title="Query Ranking Profile Mix"
-          items={profileBars}
-          emptyMessage="Execute queries to observe ranking profile usage."
-        />
-      </div>
+      <StudioTableCard
+        title="Recent audit log"
+        empty={recentAudit.length === 0}
+        emptyMessage="No shard reconciliation events have been recorded recently."
+      >
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">TIME</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">EVENT</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">ACTOR</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">RESULT</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {recentAudit.map((entry) => (
+              <tr key={entry.id}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  {entry.createdAt
+                    ? new Date(entry.createdAt).toLocaleTimeString([], {
+                        hour12: false,
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit"
+                      })
+                    : "—"}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {entry.action} (Shard {entry.shardId})
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {entry.replicaId ?? "system"}
+                </td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {entry.details ? entry.details : "SUCCESS"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
+
+      <section
+        className="flex flex-col gap-[8px] rounded-[9px] border p-[14px]"
+        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+        aria-labelledby="service-status-heading"
+      >
+        <h2 id="service-status-heading" className="text-[13px] font-semibold leading-none text-[var(--studio-ink)]">
+          Service status
+        </h2>
+        {services.length === 0 ? (
+          <p className="text-[10px] text-[var(--studio-ink-muted)]">No service health checks are available.</p>
+        ) : (
+          <ul className="space-y-[8px]">
+            {services.map((service) => {
+              const healthy = service.status === "UP";
+              const degraded = service.status === "DEGRADED";
+              const color = healthy
+                ? "var(--studio-emerald)"
+                : degraded
+                  ? "var(--studio-amber)"
+                  : "var(--studio-crimson)";
+              const widthPct = healthy ? 100 : degraded ? 62 : 25;
+              return (
+                <li
+                  key={service.id}
+                  className="grid grid-cols-[minmax(110px,1fr)_minmax(120px,1.5fr)_minmax(60px,1fr)] items-center gap-[8px] text-[10px]"
+                >
+                  <span className="truncate font-medium text-[#475569]">{service.name}</span>
+                  <span className="h-[5px] overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                    <span
+                      className="block h-full rounded-[3px]"
+                      style={{ width: `${widthPct}%`, backgroundColor: color }}
+                    />
+                  </span>
+                  <span className="font-semibold tabular-nums-metric" style={{ color }}>
+                    {service.status}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
 
-export function ServiceHealthModule({ snapshot }: { snapshot: StudioTelemetrySnapshot | null }) {
+export function ServiceHealthModule({
+  snapshot,
+  history,
+  onRefresh
+}: {
+  snapshot: StudioTelemetrySnapshot | null;
+  history: TelemetryHistoryPoint[];
+  onRefresh: () => void;
+}) {
   const services = snapshot?.services ?? [];
   const reconciliations = snapshot?.cluster?.recentReconciliations ?? [];
+  const healthyCount = services.filter((service) => service.status === "UP").length;
+  const degradedCount = services.length - healthyCount;
+  const medianOf = (values: number[]) => {
+    if (values.length === 0) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 0
+      ? (sorted[middle - 1] + sorted[middle]) / 2
+      : sorted[middle];
+  };
+  const probeMedian = medianOf(
+    services.flatMap((service) => (service.responseTimeMs === null ? [] : [service.responseTimeMs]))
+  );
+  const heapMedian = medianOf(
+    services.flatMap((service) => (service.jvmMemoryUsedMb === null ? [] : [service.jvmMemoryUsedMb]))
+  );
+  const probeHistory = history.filter(
+    (point) => point.probeP50Ms !== null && point.probeP95Ms !== null
+  );
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="space-y-[14px]">
+      <div className="grid gap-[10px] sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Healthy"
+          value={healthyCount.toLocaleString()}
+          detail={`of ${services.length} services`}
+          icon="imgKpiIconHealthy"
+          tone="green"
+        />
+        <MetricCard
+          label="Degraded"
+          value={degradedCount.toLocaleString()}
+          detail={degradedCount > 0 ? "Needs attention" : "All clear"}
+          icon="imgKpiIconDegraded"
+          tone={degradedCount > 0 ? "amber" : "green"}
+        />
+        <MetricCard
+          label="Probe median"
+          value={probeMedian === null ? "—" : `${probeMedian.toFixed(1)} ms`}
+          detail="Current service probes"
+          icon="imgKpiIconProbeMedian"
+          tone="blue"
+        />
+        <MetricCard
+          label="Heap median"
+          value={heapMedian === null ? "—" : `${Math.round(heapMedian)} MB`}
+          detail="JVM memory in use"
+          icon="imgKpiIconHeapMedian"
+          tone="blue"
+        />
+      </div>
+
+      <AreaTelemetryChart
+        title="Probe duration"
+        subtitle="Recent service health snapshots"
+        labels={probeHistory.map((point) => point.label)}
+        series={[
+          {
+            key: "probe-p50",
+            label: "P50",
+            color: "#1a73e8",
+            values: probeHistory.map((point) => point.probeP50Ms ?? 0)
+          },
+          {
+            key: "probe-p95",
+            label: "P95",
+            color: "#059669",
+            values: probeHistory.map((point) => point.probeP95Ms ?? 0)
+          }
+        ]}
+        unit=" ms"
+        emptyMessage="No service probe measurements are available yet."
+      />
+
+      <div className="grid gap-[8px] sm:grid-cols-2 xl:grid-cols-3">
         {services.map((svc) => {
-          const isUp = svc.status === "UP";
+          const healthy = svc.status === "UP";
+          const tone = healthy ? "green" : svc.status === "DEGRADED" ? "amber" : "red";
+          const barColor = healthy
+            ? "var(--studio-emerald)"
+            : svc.status === "DEGRADED"
+              ? "var(--studio-amber)"
+              : "var(--studio-crimson)";
+          const heapBarPct =
+            svc.jvmMemoryUsedMb !== null
+              ? Math.min(100, Math.max(8, Math.round((svc.jvmMemoryUsedMb / 512) * 100)))
+              : healthy
+                ? 44
+                : 72;
+
           return (
             <div
               key={svc.id}
-              className="rounded-2xl border p-4 space-y-2.5"
+              className="flex flex-col gap-[7px] rounded-[8px] border p-[11px]"
               style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold">{svc.name}</h3>
-                  <p className="text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-                    {svc.role} · Port {svc.port}
-                  </p>
-                </div>
-                <span
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono-telemetry text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: isUp ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)",
-                    color: isUp ? "var(--studio-emerald)" : "var(--studio-crimson)"
-                  }}
-                >
-                  {isUp ? <Cpu className="h-3 w-3" /> : <ServerCrash className="h-3 w-3" />}
-                  {svc.status}
+              <h3 className="text-[10px] font-semibold leading-none text-[var(--studio-ink)]">
+                {svc.name}
+              </h3>
+              <StatusPill
+                className="w-fit rounded-[9px] p-[5px] text-[9px] leading-none"
+                tone={tone}
+              >
+                {healthy ? "HEALTHY" : svc.status}
+              </StatusPill>
+              <p className="text-[9px] leading-none text-[var(--studio-ink-secondary)]">
+                Port {svc.port}
+              </p>
+              <p className="text-[10px] font-medium leading-none text-[var(--studio-ink)] tabular-nums-metric">
+                Probe {svc.responseTimeMs === null ? "—" : `${svc.responseTimeMs} ms`}
+              </p>
+              <div className="flex items-center justify-between gap-2 text-[9px] leading-none">
+                <span className="text-[var(--studio-ink-secondary)]">JVM heap</span>
+                <span className="font-medium text-[var(--studio-ink)] tabular-nums-metric">
+                  {svc.jvmMemoryUsedMb === null ? "—" : `${svc.jvmMemoryUsedMb} MB`}
                 </span>
               </div>
-
-              <p className="truncate text-xs" style={{ color: "var(--studio-ink-muted)" }} title={svc.details}>
-                {svc.details}
-              </p>
-
-              <div className="flex items-center justify-between border-t pt-2.5 font-mono-telemetry text-[11px] tabular-nums-metric" style={{ borderColor: "var(--studio-border)", color: "var(--studio-ink-secondary)" }}>
-                <span>Latency: {svc.responseTimeMs ?? "—"} ms</span>
-                <span>JVM Heap: {svc.jvmMemoryUsedMb !== null ? `${svc.jvmMemoryUsedMb} MB` : "—"}</span>
+              <div className="h-[5px] w-full overflow-hidden rounded-[3px] bg-[#f1f5f9]">
+                <div
+                  className="h-full rounded-[3px]"
+                  style={{ width: `${heapBarPct}%`, backgroundColor: barColor }}
+                />
               </div>
+              {!healthy && (
+                <button
+                  type="button"
+                  onClick={() => void onRefresh()}
+                  className="inline-flex w-fit items-center gap-[5px] rounded-[5px] bg-[#eff6ff] p-[5px] text-[9px] font-semibold leading-none text-[var(--studio-accent)]"
+                >
+                  <FigmaIcon name="imgRetryIcon" size={14} />
+                  Retry probe
+                </button>
+              )}
             </div>
           );
         })}
       </div>
 
-      <div
-        className="overflow-hidden rounded-2xl border"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+      <StudioTableCard
+        title="Recent audit log"
+        empty={reconciliations.length === 0}
+        emptyMessage="No replica failovers or catch-up reconciliation events logged."
       >
-        <div className="border-b px-5 py-3.5" style={{ borderColor: "var(--studio-border)" }}>
-          <h2 className="text-sm font-semibold">Recent Cluster Reconciliation Audit Log</h2>
-        </div>
-
-        {reconciliations.length === 0 ? (
-          <div className="p-8 text-center text-xs" style={{ color: "var(--studio-ink-muted)" }}>
-            No replica failovers or catch-up reconciliation events logged.
-          </div>
-        ) : (
-          <table className="w-full text-left text-xs">
-            <thead style={{ backgroundColor: "var(--studio-elevated)", color: "var(--studio-ink-muted)" }}>
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Action</th>
-                <th className="px-4 py-2.5 font-medium">Shard</th>
-                <th className="px-4 py-2.5 font-medium">Replica</th>
-                <th className="px-4 py-2.5 font-medium">Details</th>
-                <th className="px-4 py-2.5 font-medium">Timestamp</th>
+        <table className="w-full min-w-[540px] text-left">
+          <thead>
+            <tr>
+              <StudioTableHeading icon="imgHeaderIconTime">TIME</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconEvent">EVENT</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconActor">ACTOR</StudioTableHeading>
+              <StudioTableHeading icon="imgHeaderIconResult">RESULT</StudioTableHeading>
+            </tr>
+          </thead>
+          <tbody className="text-[9px] tabular-nums-metric">
+            {reconciliations.slice(0, 4).map((rec) => (
+              <tr key={rec.id}>
+                <td className="px-2.5 py-[6px] pl-0 font-medium text-[#0f172a]">
+                  {rec.createdAt
+                    ? new Date(rec.createdAt).toLocaleTimeString([], {
+                        hour12: false,
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit"
+                      })
+                    : "—"}
+                </td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">{rec.action}</td>
+                <td className="px-2.5 py-[6px] font-mono-telemetry text-[#475569]">
+                  {rec.replicaId ?? "system"}
+                </td>
+                <td className="px-2.5 py-[6px] pr-0 font-mono-telemetry text-[#475569]">
+                  {rec.details ?? `Shard ${rec.shardId} · SUCCESS`}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 tabular-nums-metric">
-              {reconciliations.map((rec) => (
-                <tr key={rec.id}>
-                  <td className="px-4 py-3 font-mono-telemetry font-medium">{rec.action}</td>
-                  <td className="px-4 py-3 font-mono-telemetry">S{rec.shardId}</td>
-                  <td className="px-4 py-3 font-mono-telemetry">{rec.replicaId ?? "—"}</td>
-                  <td className="px-4 py-3" style={{ color: "var(--studio-ink-secondary)" }}>
-                    {rec.details ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 font-mono-telemetry text-[11px]" style={{ color: "var(--studio-ink-muted)" }}>
-                    {rec.createdAt ? new Date(rec.createdAt).toLocaleString() : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+            ))}
+          </tbody>
+        </table>
+      </StudioTableCard>
     </div>
   );
 }

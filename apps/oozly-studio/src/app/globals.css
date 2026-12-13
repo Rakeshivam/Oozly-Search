@@ -1,21 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --studio-canvas: #080c14;
-  --studio-surface: #0f1624;
-  --studio-elevated: #151e30;
-  --studio-hover: #1b273d;
-  --studio-border: #1e293b;
-  --studio-border-strong: #334155;
-  --studio-ink: #f1f5f9;
-  --studio-ink-secondary: #cbd5e1;
+  color-scheme: light;
+  --studio-canvas: #f8fafc;
+  --studio-surface: #ffffff;
+  --studio-elevated: #f8fafc;
+  --studio-hover: #f1f5f9;
+  --studio-border: #e2e8f0;
+  --studio-border-strong: #cbd5e1;
+  --studio-ink: #0f172a;
+  --studio-ink-secondary: #475569;
   --studio-ink-muted: #94a3b8;
-  --studio-accent: #38bdf8;
-  --studio-accent-strong: #0284c7;
-  --studio-emerald: #10b981;
-  --studio-amber: #f59e0b;
-  --studio-crimson: #ef4444;
-  --studio-violet: #a78bfa;
+  --studio-accent: #1a73e8;
+  --studio-accent-strong: #1765cc;
+  --studio-emerald: #059669;
+  --studio-amber: #d97706;
+  --studio-crimson: #dc2626;
+  --studio-violet: #7c3aed;
 }
 
 html,
@@ -23,8 +24,43 @@ body {
   min-height: 100%;
   background-color: var(--studio-canvas);
   color: var(--studio-ink);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: #dbeafe;
+  color: #0f172a;
 }
 
 .tabular-nums-metric {
@@ -32,5 +68,67 @@ body {
 }
 
 .font-mono-telemetry {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-roboto-mono), "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+table th {
+  background: var(--studio-canvas);
+  color: var(--studio-ink-secondary);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+table tbody tr {
+  border-top: 1px solid #f1f5f9;
+}
+
+table tbody tr:hover {
+  background: var(--studio-hover);
+}
+
+table th,
+table td {
+  white-space: nowrap;
+}
+
+.studio-panel {
+  border-radius: 9px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-border);
+}
+
+.rounded-2xl {
+  border-radius: 9px;
+}
+
+.rounded-xl {
+  border-radius: 7px;
+}
+
+.studio-input {
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-border);
+  color: var(--studio-ink);
+}
+
+.studio-input:focus {
+  border-color: var(--studio-accent);
+  outline: 3px solid rgb(26 115 232 / 12%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

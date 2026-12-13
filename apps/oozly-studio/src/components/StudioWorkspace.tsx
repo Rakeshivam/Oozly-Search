@@ -2,28 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Activity,
-  BarChart3,
-  Cpu,
-  Database,
-  Gauge,
-  GitCommit,
-  Globe,
-  HardDrive,
-  HeartPulse,
-  LayoutDashboard,
-  ListTree,
-  LogOut,
-  Menu,
-  Radio,
-  RefreshCw,
-  SearchX,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  X
-} from "lucide-react";
 import { fetchStudioOverview, logoutStudio } from "@/lib/studio-client";
 import type {
   StudioSessionUser,
@@ -48,6 +26,12 @@ import {
   ZeroResultSearchesModule
 } from "./modules/SearchAnalyticsModules";
 import { ServiceHealthModule, SystemOverviewModule } from "./modules/SystemOverviewAndHealth";
+import {
+  FigmaIcon,
+  type FigmaAssetName,
+  StatusPill,
+  StudioLogoMark
+} from "./StudioPrimitives";
 
 type ModuleId =
   | "system-overview"
@@ -66,44 +50,62 @@ type ModuleId =
 
 interface NavGroup {
   group: string;
-  items: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }> }>;
+  items: Array<{ id: ModuleId; label: string; icon: FigmaAssetName }>;
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
     group: "Control Plane",
     items: [
-      { id: "system-overview", label: "System overview", icon: LayoutDashboard },
-      { id: "service-health", label: "Service health", icon: HeartPulse }
+      { id: "system-overview", label: "System Overview", icon: "imgSystemOverviewOutlineIcon" },
+      { id: "service-health", label: "Service Health", icon: "imgServiceHealthOutlineIcon" }
     ]
   },
   {
-    group: "Distributed Crawler",
+    group: "Crawler",
     items: [
-      { id: "crawl-jobs", label: "Crawl jobs", icon: Globe },
-      { id: "crawler-workers", label: "Crawler workers", icon: Users },
-      { id: "crawl-frontier", label: "Crawl frontier", icon: ListTree }
+      { id: "crawl-jobs", label: "Crawl Jobs", icon: "imgCrawlJobsOutlineIcon" },
+      { id: "crawler-workers", label: "Crawler Workers", icon: "imgCrawlerWorkersOutlineIcon" },
+      { id: "crawl-frontier", label: "Crawl Frontier", icon: "imgCrawlFrontierOutlineIcon" }
     ]
   },
   {
     group: "Index & Shards",
     items: [
-      { id: "index-generations", label: "Index generations", icon: GitCommit },
-      { id: "index-shards", label: "Index shards", icon: Database },
-      { id: "index-segments", label: "Index segments", icon: HardDrive },
-      { id: "indexing-throughput", label: "Indexing throughput", icon: Gauge }
+      { id: "index-generations", label: "Index Generations", icon: "imgIndexGenerationsOutlineIcon" },
+      { id: "index-shards", label: "Index Shards", icon: "imgIndexShardsOutlineIcon" },
+      { id: "index-segments", label: "Index Segments", icon: "imgIndexSegmentsOutlineIcon" },
+      { id: "indexing-throughput", label: "Indexing Throughput", icon: "imgIndexingThroughputOutlineIcon" }
     ]
   },
   {
     group: "Search & Ranking",
     items: [
-      { id: "search-analytics", label: "Search analytics", icon: BarChart3 },
-      { id: "query-latency", label: "Query latency", icon: Activity },
-      { id: "zero-result-searches", label: "Zero-result searches", icon: SearchX },
-      { id: "ranking-diagnostics", label: "Ranking diagnostics", icon: Sparkles }
+      { id: "search-analytics", label: "Search Analytics", icon: "imgSearchAnalyticsOutlineIcon" },
+      { id: "query-latency", label: "Query Latency", icon: "imgQueryLatencyOutlineIcon" },
+      { id: "zero-result-searches", label: "Zero-Result Searches", icon: "imgZeroResultSearchesOutlineIcon" },
+      { id: "ranking-diagnostics", label: "Ranking Diagnostics", icon: "imgRankingDiagnosticsOutlineIcon" }
     ]
   }
 ];
+
+const MODULE_DESCRIPTIONS: Record<ModuleId, string> = {
+  "system-overview": "Live status of the Oozly Search control plane.",
+  "service-health": "Probe health, JVM utilization, and operational events.",
+  "crawl-jobs": "Queue trusted seed domains and manage crawl budgets.",
+  "crawler-workers": "Lease ownership, expiry, and active fetcher capacity.",
+  "crawl-frontier": "Inspect URL states across the crawl pipeline.",
+  "index-generations": "Published immutable generations and shard manifests.",
+  "index-shards": "Replica health, catch-up state, and reconciliation.",
+  "index-segments": "Segment density and flush operations by shard.",
+  "indexing-throughput": "Live indexing and fetch volume over time.",
+  "search-analytics": "Query volume, profile distribution, and recent searches.",
+  "query-latency": "Latency percentiles for production search traffic.",
+  "zero-result-searches": "Queries with no matching documents, grouped by opportunity.",
+  "ranking-diagnostics": "Compare ranking profiles and inspect signal contributions."
+};
+
+const SEARCH_WEB_URL = process.env.NEXT_PUBLIC_SEARCH_WEB_URL ?? "http://localhost:3000";
 
 function snapshotToHistoryPoint(snap: StudioTelemetrySnapshot): TelemetryHistoryPoint {
   const totalIndexedDocs = (snap.cluster?.latestManifests ?? []).reduce(
@@ -111,6 +113,28 @@ function snapshotToHistoryPoint(snap: StudioTelemetrySnapshot): TelemetryHistory
     0
   );
   const fetchedPages = snap.crawler?.statusCounts?.FETCHED ?? 0;
+  const probeTimes = snap.services
+    .map((service) => service.responseTimeMs)
+    .filter((value): value is number => value !== null)
+    .sort((a, b) => a - b);
+  const probePercentile = (fraction: number) =>
+    probeTimes.length > 0
+      ? probeTimes[Math.floor((probeTimes.length - 1) * fraction)]
+      : null;
+  const committedGenerations = snap.cluster?.committedGenerationsByShard ?? {};
+  const generationValues = [
+    ...Object.values(committedGenerations),
+    ...(snap.cluster?.latestManifests ?? []).map((manifest) => manifest.generation)
+  ];
+  const manifestGeneration = generationValues.length > 0 ? Math.max(...generationValues) : null;
+  const lagForShard = (shardId: number) => {
+    const replicas = (snap.cluster?.replicas ?? []).filter((replica) => replica.shardId === shardId);
+    if (replicas.length === 0) return null;
+    const committed = Number(committedGenerations[String(shardId)] ?? 0);
+    const oldestReplicaGeneration = Math.min(...replicas.map((replica) => replica.loadedGeneration));
+    return Math.max(0, committed - oldestReplicaGeneration);
+  };
+
   return {
     timestamp: snap.timestamp,
     label: new Date(snap.timestamp).toLocaleTimeString([], {
@@ -124,7 +148,14 @@ function snapshotToHistoryPoint(snap: StudioTelemetrySnapshot): TelemetryHistory
     p50Ms: snap.analytics?.latency.p50Ms ?? 0,
     p95Ms: snap.analytics?.latency.p95Ms ?? 0,
     p99Ms: snap.analytics?.latency.p99Ms ?? 0,
-    fetchedPages
+    fetchedPages,
+    probeP50Ms: probePercentile(0.5),
+    probeP95Ms: probePercentile(0.95),
+    manifestGeneration,
+    shard0Lag: lagForShard(0),
+    shard1Lag: lagForShard(1),
+    shard2Lag: lagForShard(2),
+    zeroResultQueries: snap.analytics?.zeroResultQueries ?? null
   };
 }
 
@@ -211,191 +242,248 @@ export function StudioWorkspace({
   const activeNavMeta =
     NAV_GROUPS.flatMap((g) => g.items).find((item) => item.id === activeModule) ??
     NAV_GROUPS[0].items[0];
+  const upServiceCount = snapshot.services.filter((service) => service.status === "UP").length;
+  const totalServiceCount = snapshot.services.length;
+  const systemDegraded = snapshot.errors.length > 0 || upServiceCount < totalServiceCount;
 
-  const SidebarContent = (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between px-2">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-xl border"
-              style={{
-                backgroundColor: "var(--studio-elevated)",
-                borderColor: "var(--studio-border-strong)"
-              }}
-            >
-              <Cpu className="h-4 w-4" style={{ color: "var(--studio-accent)" }} />
-            </div>
-            <div>
-              <p className="text-sm font-semibold tracking-tight">
-                Oozly <span style={{ color: "var(--studio-accent)" }}>Studio</span>
-              </p>
-              <p className="text-[10px]" style={{ color: "var(--studio-ink-muted)" }}>
-                Observability Plane
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="lg:hidden rounded p-1"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Close navigation menu"
+  const renderNavGroups = (compactMobile: boolean) => (
+    <nav aria-label="Studio dashboard modules" className={compactMobile ? "space-y-3" : "space-y-4"}>
+      {NAV_GROUPS.map((group) => (
+        <div key={group.group} className="flex flex-col gap-[4px]">
+          <p
+            className="text-[10px] font-semibold leading-normal"
+            style={{ color: "var(--studio-ink-muted)" }}
           >
-            <X className="h-4 w-4" />
-          </button>
+            {group.group}
+          </p>
+          <div className="flex flex-col gap-[2px]">
+            {group.items.map((item) => {
+              const active = activeModule === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveModule(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex w-fit items-center whitespace-nowrap transition-colors ${
+                    compactMobile
+                      ? "gap-[8px] rounded-[6px] p-[7px] text-[10px]"
+                      : "gap-[9px] rounded-[7px] p-[8px] text-[11px]"
+                  } ${active ? "font-semibold" : "font-medium hover:bg-[#f8fafc]"}`}
+                  style={{
+                    backgroundColor: active ? "#eff6ff" : "transparent",
+                    color: active ? "var(--studio-accent)" : "var(--studio-ink-secondary)"
+                  }}
+                >
+                  <FigmaIcon name={item.icon} size={20} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
+      ))}
+    </nav>
+  );
 
-        <nav aria-label="Studio dashboard modules" className="space-y-5">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.group}>
-              <p
-                className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--studio-ink-muted)" }}
-              >
-                {group.group}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeModule === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveModule(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors"
-                      style={{
-                        backgroundColor: active ? "var(--studio-elevated)" : "transparent",
-                        color: active ? "var(--studio-accent)" : "var(--studio-ink-secondary)"
-                      }}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
+  const DesktopSidebarContent = (
+    <div className="flex h-full flex-col justify-between p-[16px]">
+      <div className="flex flex-col gap-[17px]">
+        <div className="flex items-center gap-[9px]">
+          <StudioLogoMark size={24} />
+          <span className="text-[15px] font-semibold tracking-tight text-[#0f172a]">
+            Oozly Studio
+          </span>
+        </div>
+        {renderNavGroups(false)}
       </div>
 
       <div
-        className="rounded-xl border p-3 text-xs space-y-2.5"
-        style={{ backgroundColor: "var(--studio-elevated)", borderColor: "var(--studio-border)" }}
+        className="flex items-center gap-[8px] border-t pt-[10px]"
+        style={{ borderColor: "var(--studio-border)" }}
       >
-        <div className="flex items-center justify-between">
-          <span className="font-medium truncate">{user.displayName}</span>
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono-telemetry text-[10px] font-semibold"
-            style={{
-              backgroundColor: "rgba(56, 189, 248, 0.14)",
-              color: "var(--studio-accent)"
-            }}
-          >
-            <ShieldCheck className="h-3 w-3" />
-            {user.role}
-          </span>
+        <FigmaIcon name="imgRoleAvatarDesktop" size={30} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[10px] font-medium text-[var(--studio-ink)]">
+            {user.displayName} · {user.role}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-xs transition-colors hover:bg-slate-800/70"
-          style={{ borderColor: "var(--studio-border-strong)", color: "var(--studio-ink-secondary)" }}
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out ({user.username})
-        </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex">
+    <div className="flex min-h-screen bg-[#f8fafc]">
       {/* Desktop rail */}
       <aside
-        className="hidden lg:block w-64 shrink-0 border-r"
-        style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+        className="hidden w-[244px] shrink-0 border-r bg-white lg:block"
+        style={{ borderColor: "var(--studio-border)" }}
       >
-        <div className="sticky top-0 h-screen overflow-y-auto">{SidebarContent}</div>
+        <div className="sticky top-0 h-screen overflow-y-auto">{DesktopSidebarContent}</div>
       </aside>
 
-      {/* Mobile drawer */}
+      {/* Mobile drawer (positioned cleanly below 58px mobile topbar matching Figma) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden bg-black/60">
+        <div className="fixed inset-x-0 top-[58px] bottom-0 z-50 flex bg-slate-900/20 lg:hidden">
           <aside
-            className="w-72 border-r h-full overflow-y-auto"
+            className="flex h-full w-[286px] flex-col justify-between overflow-y-auto border-r bg-white p-[14px] shadow-xl"
             style={{ backgroundColor: "var(--studio-surface)", borderColor: "var(--studio-border)" }}
+            aria-label="Mobile navigation"
           >
-            {SidebarContent}
+            <div>{renderNavGroups(true)}</div>
+            <div className="mt-4 flex flex-col gap-[8px] border-t pt-[10px]" style={{ borderColor: "var(--studio-border)" }}>
+              <div className="flex items-center gap-[7px]">
+                <FigmaIcon name="imgRoleAvatar" size={28} />
+                <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-[#0f172a]">
+                  {user.displayName}
+                </span>
+                <StatusPill className="rounded-[10px] p-[6px] text-[9px] leading-none" tone="blue">
+                  {user.role}
+                </StatusPill>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="flex h-[40px] w-full items-center gap-[8px] rounded-[6px] border border-[#e2e8f0] bg-white p-[8px] text-[10px] font-medium text-[#0f172a] hover:bg-[#f8fafc]"
+              >
+                <FigmaIcon name="imgSignOutIcon" size={16} />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </aside>
-          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
+          <button
+            type="button"
+            className="flex-1 cursor-default"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+          />
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className="sticky top-0 z-30 border-b px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3 backdrop-blur-md"
+          className="sticky top-0 z-30 grid h-[58px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b bg-white px-[12px] lg:flex lg:h-[64px] lg:justify-between lg:px-[22px]"
           style={{
-            backgroundColor: "rgba(8, 12, 20, 0.88)",
             borderColor: "var(--studio-border)"
           }}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3 justify-self-start">
             <button
               type="button"
-              className="lg:hidden rounded-lg border p-1.5"
-              style={{ borderColor: "var(--studio-border-strong)" }}
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
+              className="rounded-md p-1 text-[var(--studio-ink-secondary)] hover:bg-[var(--studio-hover)] lg:hidden"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             >
-              <Menu className="h-4 w-4" />
+              <FigmaIcon name="imgHamburgerMenu" size={20} />
             </button>
-            <div>
-              <h1 className="text-base font-semibold">{activeNavMeta.label}</h1>
-              <p className="text-[11px] font-mono-telemetry" style={{ color: "var(--studio-ink-muted)" }}>
-                Last updated {new Date(snapshot.timestamp).toLocaleTimeString()}
-              </p>
-            </div>
+            <a
+              href={SEARCH_WEB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden items-center gap-[6px] text-[11px] font-medium text-[#475569] hover:text-[#0f172a] lg:inline-flex"
+            >
+              <FigmaIcon name="imgGroup" size={20} />
+              <span>Oozly Search</span>
+            </a>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-[8px] whitespace-nowrap justify-self-center lg:hidden">
+            <StudioLogoMark size={22} />
+            <span className="text-[14px] font-semibold text-[#0f172a]">Oozly Studio</span>
+          </div>
+
+          <div className="flex items-center gap-2.5 justify-self-end lg:gap-3">
             <span
-              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 font-mono-telemetry text-[11px]"
-              style={{
-                borderColor: "var(--studio-border-strong)",
-                color:
-                  sseState === "live"
-                    ? "var(--studio-emerald)"
-                    : sseState === "reconnecting"
-                      ? "var(--studio-amber)"
-                      : "var(--studio-ink-muted)"
-              }}
+              className="hidden items-center gap-[5px] text-[10px] font-semibold lg:inline-flex"
+              style={{ color: sseState === "reconnecting" ? "var(--studio-amber)" : "var(--studio-emerald)" }}
             >
-              <Radio className="h-3 w-3" />
-              SSE: {sseState.toUpperCase()}
+              <span
+                className="h-[7px] w-[7px] rounded-full"
+                style={{
+                  backgroundColor:
+                    sseState === "live"
+                      ? "var(--studio-emerald)"
+                      : sseState === "reconnecting"
+                        ? "var(--studio-amber)"
+                        : "var(--studio-ink-muted)"
+                }}
+              />
+              {sseState === "live" ? "SSE Live" : sseState === "reconnecting" ? "Reconnecting" : "Connecting"}
+            </span>
+            <span className="hidden font-mono-telemetry text-[10px] text-[#475569] lg:inline">
+              {new Date(snapshot.timestamp).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false
+              })}{" "}
+              UTC
             </span>
             <button
               type="button"
               onClick={handleManualRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-              style={{
-                backgroundColor: "var(--studio-surface)",
-                borderColor: "var(--studio-border-strong)"
-              }}
+              className="hidden h-[40px] items-center gap-[4px] rounded-[6px] border border-[#e2e8f0] bg-white px-[7px] py-[8px] text-[11px] font-medium text-[#0f172a] transition-colors hover:bg-[#f8fafc] disabled:opacity-50 lg:inline-flex"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <FigmaIcon
+                name="imgRefreshButtonActionIcon"
+                size={13}
+                className={refreshing ? "animate-spin" : ""}
+              />
               Refresh
             </button>
+            <a
+              href={SEARCH_WEB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-[4px] whitespace-nowrap rounded-md px-1.5 py-1 text-[10px] font-medium text-[#475569] hover:bg-[var(--studio-hover)] lg:hidden"
+              aria-label="Open Oozly Search"
+            >
+              <FigmaIcon name="imgOozlySearchAppSwitcher" size={15} />
+              <span>Search</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="hidden items-center gap-[5px] rounded-md px-1.5 py-1.5 text-[10px] font-medium text-[#475569] hover:bg-[var(--studio-hover)] lg:inline-flex"
+            >
+              <FigmaIcon name="imgSignOutIcon" size={16} />
+              Sign Out
+            </button>
+            <div className="hidden items-center gap-2 lg:flex">
+              <FigmaIcon name="imgRoleAvatarDesktop" size={30} />
+              <StatusPill
+                className="rounded-[9px] p-[5px] text-[9px] leading-none"
+                tone="blue"
+              >
+                {user.role}
+              </StatusPill>
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-[14px] lg:p-[24px]">
+          <div className="mb-[14px] flex flex-col gap-[8px]">
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="text-[20px] font-semibold leading-normal tracking-tight text-[var(--studio-ink)] lg:text-[23px]">
+                {activeNavMeta.label}
+              </h1>
+              <StatusPill
+                className="shrink-0 rounded-[10px] p-[5px] text-[9px] leading-none"
+                tone={systemDegraded ? "amber" : "green"}
+              >
+                {systemDegraded
+                  ? `${Math.max(0, upServiceCount)}/${totalServiceCount} UP · Degraded`
+                  : `${upServiceCount}/${totalServiceCount} UP · Healthy`}
+              </StatusPill>
+            </div>
+            <p className="text-[12px] leading-normal text-[var(--studio-ink-secondary)]">
+              {MODULE_DESCRIPTIONS[activeModule]}
+            </p>
+          </div>
           {activeModule === "system-overview" && (
             <SystemOverviewModule
               snapshot={snapshot}
@@ -403,11 +491,14 @@ export function StudioWorkspace({
               onSelectModule={(id) => setActiveModule(id as ModuleId)}
             />
           )}
-          {activeModule === "service-health" && <ServiceHealthModule snapshot={snapshot} />}
+          {activeModule === "service-health" && (
+            <ServiceHealthModule snapshot={snapshot} history={history} onRefresh={handleManualRefresh} />
+          )}
           {activeModule === "crawl-jobs" && (
             <CrawlJobsModule
               crawler={snapshot.crawler}
               services={snapshot.services}
+              history={history}
               role={user.role}
               errorMessage={crawlerErr}
               onRefresh={handleManualRefresh}
@@ -417,6 +508,7 @@ export function StudioWorkspace({
             <CrawlerWorkersModule
               crawler={snapshot.crawler}
               services={snapshot.services}
+              history={history}
               role={user.role}
               errorMessage={crawlerErr}
               onRefresh={handleManualRefresh}
@@ -426,6 +518,7 @@ export function StudioWorkspace({
             <CrawlFrontierModule
               crawler={snapshot.crawler}
               services={snapshot.services}
+              history={history}
               role={user.role}
               errorMessage={crawlerErr}
               onRefresh={handleManualRefresh}
@@ -500,7 +593,11 @@ export function StudioWorkspace({
             />
           )}
           {activeModule === "ranking-diagnostics" && (
-            <RankingDiagnosticsModule key={diagQuerySeed} initialQuery={diagQuerySeed} />
+            <RankingDiagnosticsModule
+              key={diagQuerySeed}
+              initialQuery={diagQuerySeed}
+              analytics={snapshot.analytics}
+            />
           )}
         </main>
       </div>

@@ -163,4 +163,11 @@ export interface TelemetryHistoryPoint {
   p95Ms: number;
   p99Ms: number;
   fetchedPages: number;
+  probeP50Ms: number | null;
+  probeP95Ms: number | null;
+  manifestGeneration: number | null;
+  shard0Lag: number | null;
+  shard1Lag: number | null;
+  shard2Lag: number | null;
+  zeroResultQueries: number | null;
 }

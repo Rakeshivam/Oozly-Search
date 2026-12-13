@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="500" height="100" viewBox="0 0 500 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Chart plot">
+<g id="Vector">
+<path d="M125 20H375ZM125 45H375ZM125 70H375ZM125 95H375Z" fill="black"/>
+<path d="M125 20H375M125 45H375M125 70H375M125 95H375" stroke="#E2E8F0"/>
+</g>
+<path id="Vector_2" d="M125 70C147 65 165 42 187 50C209 58 221 32 247 42C273 52 283 21 307 30C331 39 345 9 375 15" stroke-width="2" stroke="#1A73E8"/>
+<path id="Vector_3" d="M125 78C148 71 167 65 187 68C207 71 221 53 247 60C273 67 283 40 307 48C331 56 345 30 375 37" stroke-width="2" stroke="#059669"/>
+</g>
+</svg>

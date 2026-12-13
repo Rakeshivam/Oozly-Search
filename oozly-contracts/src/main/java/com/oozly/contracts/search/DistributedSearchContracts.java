@@ -62,8 +62,31 @@ public final class DistributedSearchContracts {
             Object explanation,
             String url,
             String domain,
-            Instant publishedAt
+            Instant publishedAt,
+            String source
     ) {
+        public CandidateHitDto {
+            source = (source == null || source.isBlank())
+                    ? (shardId < 0 ? "LIVE_WEB" : "OOZLY_INDEX")
+                    : source;
+        }
+
+        public CandidateHitDto(
+                int shardId,
+                String replicaId,
+                String docId,
+                double score,
+                String title,
+                String snippet,
+                Object explanation,
+                String url,
+                String domain,
+                Instant publishedAt
+        ) {
+            this(shardId, replicaId, docId, score, title, snippet, explanation, url, domain, publishedAt,
+                    shardId < 0 ? "LIVE_WEB" : "OOZLY_INDEX");
+        }
+
         public CandidateHitDto(
                 int shardId,
                 String replicaId,
@@ -73,7 +96,8 @@ public final class DistributedSearchContracts {
                 String snippet,
                 Object explanation
         ) {
-            this(shardId, replicaId, docId, score, title, snippet, explanation, null, null, null);
+            this(shardId, replicaId, docId, score, title, snippet, explanation, null, null, null,
+                    shardId < 0 ? "LIVE_WEB" : "OOZLY_INDEX");
         }
     }
 
@@ -114,7 +138,10 @@ public final class DistributedSearchContracts {
             List<CandidateHitDto> hits,
             int page,
             int pageSize,
-            int totalPages
+            int totalPages,
+            boolean liveAugmented,
+            List<String> liveProviders,
+            int autoSeededCount
     ) {
         public DistributedSearchResponse {
             failedShards = failedShards == null ? List.of() : List.copyOf(failedShards);
@@ -123,6 +150,47 @@ public final class DistributedSearchContracts {
             page = Math.max(1, page);
             pageSize = Math.max(1, pageSize);
             totalPages = Math.max(0, totalPages);
+            liveProviders = liveProviders == null ? List.of() : List.copyOf(liveProviders);
+            autoSeededCount = Math.max(0, autoSeededCount);
+        }
+
+        public DistributedSearchResponse(
+                String queryId,
+                String query,
+                int topK,
+                long totalHits,
+                boolean partial,
+                boolean cancelled,
+                int expectedShards,
+                int respondedShards,
+                List<Integer> failedShards,
+                Map<Integer, String> failureReasons,
+                long tookMillis,
+                List<CandidateHitDto> hits,
+                int page,
+                int pageSize,
+                int totalPages
+        ) {
+            this(
+                    queryId,
+                    query,
+                    topK,
+                    totalHits,
+                    partial,
+                    cancelled,
+                    expectedShards,
+                    respondedShards,
+                    failedShards,
+                    failureReasons,
+                    tookMillis,
+                    hits,
+                    page,
+                    pageSize,
+                    totalPages,
+                    false,
+                    List.of(),
+                    0
+            );
         }
 
         public DistributedSearchResponse(
@@ -154,8 +222,32 @@ public final class DistributedSearchContracts {
                     hits,
                     1,
                     Math.max(1, topK),
-                    totalHits <= 0 || topK <= 0 ? 0 : (int) Math.ceil((double) totalHits / Math.max(1, topK))
+                    totalHits <= 0 || topK <= 0 ? 0 : (int) Math.ceil((double) totalHits / Math.max(1, topK)),
+                    false,
+                    List.of(),
+                    0
             );
+        }
+    }
+
+    public record DocumentMetadataLookupRequest(List<String> docIds) {
+        public DocumentMetadataLookupRequest {
+            docIds = docIds == null ? List.of() : List.copyOf(docIds);
+        }
+    }
+
+    public record DocumentMetadataItem(
+            String docId,
+            String url,
+            String domain,
+            String metaDescription,
+            Instant publishedAt
+    ) {
+    }
+
+    public record DocumentMetadataLookupResponse(Map<String, DocumentMetadataItem> items) {
+        public DocumentMetadataLookupResponse {
+            items = items == null ? Map.of() : Map.copyOf(items);
         }
     }
 
@@ -180,6 +272,10 @@ public final class DistributedSearchContracts {
             Map<Integer, List<ReplicaEndpointInfo>> healthyReplicasByShard,
             Map<Integer, Long> committedGenerationsByShard
     ) {
+        public ClusterShardRoutesResponse {
+            healthyReplicasByShard = healthyReplicasByShard == null ? Map.of() : Map.copyOf(healthyReplicasByShard);
+            committedGenerationsByShard = committedGenerationsByShard == null ? Map.of() : Map.copyOf(committedGenerationsByShard);
+        }
     }
 
     public record SuggestItem(

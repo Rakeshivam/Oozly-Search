@@ -30,8 +30,8 @@ management:
 oozly:
   crawler:
     instance-id: ${HOSTNAME:coordinator-local}
-    max-depth: 3
-    default-max-pages-per-domain: 500
+    max-depth: 4
+    default-max-pages-per-domain: 2000
     default-host-concurrency: 2
     default-host-delay: 500ms
     lease-duration: 30s

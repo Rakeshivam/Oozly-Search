@@ -145,12 +145,18 @@ public final class DocumentExtractionPipeline {
         );
     }
 
+    private static final String NESTED_BLOCK_SELECTOR =
+            "p, div, section, article, main, blockquote, pre, ul, ol, li, table, dl, figure, figcaption";
+
     private static String resolveCanonicalUrl(Document doc, String fallbackUrl) {
-        Element canonicalEl = doc.selectFirst("link[rel=canonical i][href]");
-        if (canonicalEl != null) {
-            Optional<String> normalized = UrlNormalizer.resolveAndNormalize(fallbackUrl, canonicalEl.attr("href"));
-            if (normalized.isPresent()) {
-                return normalized.get();
+        for (Element canonicalEl : doc.select("link[href]")) {
+            String rel = canonicalEl.attr("rel").trim();
+            if (!rel.isEmpty() && Arrays.stream(rel.split("\\s+"))
+                    .anyMatch(token -> "canonical".equalsIgnoreCase(token))) {
+                Optional<String> normalized = UrlNormalizer.resolveAndNormalize(fallbackUrl, canonicalEl.attr("href"));
+                if (normalized.isPresent()) {
+                    return normalized.get();
+                }
             }
         }
         return fallbackUrl;
@@ -170,11 +176,12 @@ public final class DocumentExtractionPipeline {
     }
 
     private static String extractMetaDescription(Document doc, DocumentProcessedEvent.StructuredMetadata structured) {
-        Element metaDesc = doc.selectFirst("meta[name=description i]");
-        if (metaDesc != null) {
-            String normalized = UnicodeNormalizer.normalizeInline(metaDesc.attr("content"));
-            if (!normalized.isEmpty()) {
-                return normalized;
+        for (Element metaDesc : doc.select("meta[name][content]")) {
+            if ("description".equalsIgnoreCase(metaDesc.attr("name").trim())) {
+                String normalized = UnicodeNormalizer.normalizeInline(metaDesc.attr("content"));
+                if (!normalized.isEmpty()) {
+                    return normalized;
+                }
             }
         }
         String ogDesc = structured.openGraph().get("og:description");
@@ -222,7 +229,9 @@ public final class DocumentExtractionPipeline {
         Elements headingEls = contentRoot.select("h1, h2, h3, h4, h5, h6");
         List<DocumentProcessedEvent.HeadingSection> headings = new ArrayList<>();
         for (Element headingEl : headingEls) {
-            String text = UnicodeNormalizer.normalizeInline(headingEl.text());
+            Element cleanHeading = headingEl.clone();
+            cleanHeading.select(NESTED_BLOCK_SELECTOR).remove();
+            String text = UnicodeNormalizer.normalizeInline(cleanHeading.text());
             if (!text.isEmpty()) {
                 int level = Character.getNumericValue(headingEl.tagName().charAt(1));
                 headings.add(new DocumentProcessedEvent.HeadingSection(level, text));
@@ -233,7 +242,26 @@ public final class DocumentExtractionPipeline {
 
     private static String extractBodyWithoutHeadings(Element contentRoot) {
         Element bodyClone = contentRoot.clone();
-        bodyClone.select("h1, h2, h3, h4, h5, h6").remove();
+        for (Element heading : bodyClone.select("h1, h2, h3, h4, h5, h6")) {
+            if (heading.parentNode() == null) {
+                continue;
+            }
+            // Unclosed headings in malformed HTML can swallow subsequent block elements;
+            // rescue top-level block descendants before discarding heading markup.
+            Elements nestedBlocks = heading.select(NESTED_BLOCK_SELECTOR);
+            for (Element nested : nestedBlocks) {
+                if (nested == heading || nested.parentNode() == null) {
+                    continue;
+                }
+                boolean hasAncestorBlockInHeading = nested.parents().stream()
+                        .takeWhile(p -> p != heading)
+                        .anyMatch(nestedBlocks::contains);
+                if (!hasAncestorBlockInHeading) {
+                    heading.before(nested);
+                }
+            }
+            heading.remove();
+        }
 
         Elements blocks = bodyClone.select("p, li, blockquote, pre, td, th, dd, dt, figcaption");
         StringBuilder sb = new StringBuilder();
@@ -297,7 +325,10 @@ public final class DocumentExtractionPipeline {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> extractJsonLd(Document doc) {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Element script : doc.select("script[type=application/ld+json i]")) {
+        for (Element script : doc.select("script[type]")) {
+            if (!"application/ld+json".equalsIgnoreCase(script.attr("type").trim())) {
+                continue;
+            }
             String rawJson = script.data().trim();
             if (rawJson.isEmpty()) {
                 rawJson = script.html().trim();

@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
-    Number.isFinite(timeoutMs) ? Math.min(35000, Math.max(1000, timeoutMs + 1500)) : 5500
+    Number.isFinite(timeoutMs) ? Math.min(35000, Math.max(5500, timeoutMs + 2800)) : 6500
   );
 
   try {

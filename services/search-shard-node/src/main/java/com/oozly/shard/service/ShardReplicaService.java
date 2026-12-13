@@ -190,16 +190,42 @@ public class ShardReplicaService {
     private Path ensureSegmentHydrated(int shardId, String segmentId, String minioPrefix) throws IOException {
         Path segDir = Path.of(properties.cacheDir(), "shard-" + shardId, "segments", segmentId);
         if (Files.exists(segDir.resolve(SegmentWriter.META_FILE))) {
-            return segDir;
+            try (SegmentReader ignored = SegmentReader.open(segDir)) {
+                return segDir;
+            } catch (RuntimeException | IOException corrupt) {
+                log.warn("Cached segment {} on shard {} failed verification ({}); re-hydrating from MinIO",
+                        segmentId, shardId, corrupt.getMessage());
+                deleteDirectoryRecursively(segDir);
+            }
         }
         Path staging = Path.of(properties.cacheDir(), "shard-" + shardId, "staging", segmentId);
+        deleteDirectoryRecursively(staging);
         Files.createDirectories(staging);
         for (String file : SEGMENT_FILES) {
             minio.downloadFile(minioPrefix + "/" + file, staging.resolve(file));
         }
+        try (SegmentReader ignored = SegmentReader.open(staging)) {
+            // Verified hydrated segment before promoting to active cache
+        }
         Files.createDirectories(segDir.getParent());
+        deleteDirectoryRecursively(segDir);
         Files.move(staging, segDir, StandardCopyOption.REPLACE_EXISTING);
         return segDir;
+    }
+
+    private static void deleteDirectoryRecursively(Path dir) throws IOException {
+        if (!Files.exists(dir)) {
+            return;
+        }
+        try (var walk = Files.walk(dir)) {
+            walk.sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> {
+                        try {
+                            Files.deleteIfExists(p);
+                        } catch (IOException ignored) {
+                        }
+                    });
+        }
     }
 
     public DistributedSearchContracts.ShardStatsResponse collectStats(

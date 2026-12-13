@@ -16,6 +16,21 @@ oozly:
     logical-shards: 3
     index-manager-base-url: ${OOZLY_INDEX_MANAGER_URL:http://localhost:8085}
     ranking-service-base-url: ${OOZLY_RANKING_SERVICE_URL:http://localhost:8087}
+    document-processor-base-url: ${OOZLY_DOCUMENT_PROCESSOR_URL:http://localhost:8083}
+    crawler-coordinator-base-url: ${OOZLY_CRAWLER_COORDINATOR_URL:http://localhost:8081}
     default-timeout: 2000ms
     shard-connect-timeout: 500ms
     shard-read-timeout: 1500ms
+    live-discovery-enabled: ${OOZLY_LIVE_DISCOVERY_ENABLED:true}
+    min-local-hits-before-live-fallback: 3
+    max-live-results: 8
+    live-discovery-timeout: 2200ms
+    auto-seed-discovered-urls: ${OOZLY_AUTO_SEED_ENABLED:true}
+    auto-seed-priority: 120
+    searxng-base-url: ${OOZLY_SEARXNG_URL:}
+    brave-api-key: ${OOZLY_BRAVE_API_KEY:}
+    serper-api-key: ${OOZLY_SERPER_API_KEY:}
+    wikipedia-api-base-url: ${OOZLY_WIKIPEDIA_API_URL:https://en.wikipedia.org/w/api.php}
+    duck-duck-go-api-base-url: ${OOZLY_DDG_API_URL:https://api.duckduckgo.com}
+    stack-exchange-api-base-url: ${OOZLY_STACKEXCHANGE_API_URL:https://api.stackexchange.com/2.3}
+    github-api-base-url: ${OOZLY_GITHUB_API_URL:https://api.github.com}

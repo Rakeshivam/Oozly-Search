@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, ChevronDown, ChevronUp, ExternalLink, Filter, Globe, Layers } from "lucide-react";
+import { Calendar, ChevronDown, ChevronUp, ExternalLink, Filter, Globe, Layers, Sparkles } from "lucide-react";
 import { extractDisplayHost, sanitizeExternalHttpUrl, tokenizeHighlightSegments } from "@/lib/sanitize";
 import type { CandidateHitDto } from "@/lib/types";
 
@@ -13,6 +13,7 @@ interface ResultCardProps {
 
 function HighlightedText({ text, query }: { text: string; query: string }) {
   const segments = tokenizeHighlightSegments(text, query);
+
   return (
     <>
       {segments.map((seg, i) =>
@@ -43,6 +44,8 @@ export function ResultCard({ hit, query, onFilterDomain }: ResultCardProps) {
 
   const explanationObj = hit.explanation;
   const hasExplanation = Boolean(explanationObj && typeof explanationObj === "object");
+
+  const isLiveWeb = hit.shardId < 0 || hit.source === "LIVE_WEB";
 
   return (
     <article
@@ -97,14 +100,25 @@ export function ResultCard({ hit, query, onFilterDomain }: ResultCardProps) {
               {formattedDate}
             </span>
           )}
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-code"
-            style={{ backgroundColor: "var(--bg-subtle)" }}
-            title={`Served by Shard ${hit.shardId}, Replica ${hit.replicaId}`}
-          >
-            <Layers className="h-3 w-3" />
-            S{hit.shardId} · {hit.score.toFixed(3)}
-          </span>
+          {isLiveWeb ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-code"
+              style={{ backgroundColor: "var(--bg-subtle)", color: "var(--accent-primary)" }}
+              title={`Discovered via ${hit.replicaId} and queued to Oozly Crawler`}
+            >
+              <Sparkles className="h-3 w-3" />
+              Live Web
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-code"
+              style={{ backgroundColor: "var(--bg-subtle)" }}
+              title={`Served by Shard ${hit.shardId}, Replica ${hit.replicaId}`}
+            >
+              <Layers className="h-3 w-3" />
+              S{hit.shardId} · {hit.score.toFixed(3)}
+            </span>
+          )}
         </div>
       </div>
 

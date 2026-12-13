@@ -16,12 +16,13 @@ interface SearchBoxProps {
 interface DropdownOption {
   text: string;
   kind: "suggestion" | "recent";
+  source?: string;
   frequency?: number;
 }
 
 export function SearchBox({
   initialValue = "",
-  placeholder = "Search Oozly's distributed index — try phrases, AND/OR, or domain topics",
+  placeholder = "Search anything on Oozly — people, topics, news, docs, or code",
   size = "hero",
   autoFocus = false,
   onSubmitQuery
@@ -110,6 +111,7 @@ export function SearchBox({
             merged.push({
               text: item.suggestion,
               kind: "suggestion",
+              source: item.source,
               frequency: item.frequency
             });
           }
@@ -299,8 +301,12 @@ export function SearchBox({
                   <span className="truncate">{opt.text}</span>
                 </span>
                 <span className="text-xs shrink-0" style={{ color: "var(--ink-muted)" }}>
-                  {opt.kind === "suggestion" && opt.frequency
-                    ? `${opt.frequency} queries`
+                  {opt.kind === "suggestion"
+                    ? opt.source === "live_web"
+                      ? "Web"
+                      : opt.frequency
+                        ? `${opt.frequency} queries`
+                        : "Suggested"
                     : "Recent"}
                 </span>
               </li>

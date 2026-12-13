@@ -35,18 +35,20 @@ public final class LanguageDetector {
                     return tag;
                 }
             }
-            Element contentLang = doc.selectFirst("meta[http-equiv=content-language i]");
-            if (contentLang != null) {
-                String tag = normalizeLanguageTag(contentLang.attr("content"));
-                if (!tag.isEmpty()) {
-                    return tag;
+            for (Element meta : doc.select("meta[content]")) {
+                if ("content-language".equalsIgnoreCase(meta.attr("http-equiv").trim())) {
+                    String tag = normalizeLanguageTag(meta.attr("content"));
+                    if (!tag.isEmpty()) {
+                        return tag;
+                    }
                 }
             }
-            Element ogLocale = doc.selectFirst("meta[property=og:locale i]");
-            if (ogLocale != null) {
-                String tag = normalizeLanguageTag(ogLocale.attr("content"));
-                if (!tag.isEmpty()) {
-                    return tag;
+            for (Element meta : doc.select("meta[content]")) {
+                if ("og:locale".equalsIgnoreCase(meta.attr("property").trim())) {
+                    String tag = normalizeLanguageTag(meta.attr("content"));
+                    if (!tag.isEmpty()) {
+                        return tag;
+                    }
                 }
             }
         }

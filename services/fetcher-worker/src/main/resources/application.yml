@@ -33,8 +33,8 @@ oozly:
     user-agent: OozlyBot/1.0 (+https://oozly.search/bot)
     user-agent-product-token: OozlyBot
     allowed-domains: []
-    max-depth: 3
-    max-pages-per-domain: 500
+    max-depth: 4
+    max-pages-per-domain: 2000
     max-redirects: 5
     max-response-bytes: 5242880
     connect-timeout: 3s
