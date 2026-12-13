@@ -21,10 +21,11 @@ import com.oozly.core.storage.segment.SegmentReader;
 import com.oozly.core.storage.segment.SegmentWriter;
 import com.oozly.infra.minio.MinioObjectHelper;
 import com.oozly.shard.ShardNodeProperties;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -42,6 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -69,6 +72,11 @@ public class ShardReplicaService {
     private final Clock clock;
 
     private final ConcurrentHashMap<Integer, AtomicReference<LoadedShardSnapshot>> snapshots = new ConcurrentHashMap<>();
+    private final ExecutorService startupSyncExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "shard-startup-sync");
+        t.setDaemon(true);
+        return t;
+    });
 
     public ShardReplicaService(
             ShardNodeProperties properties,
@@ -91,7 +99,11 @@ public class ShardReplicaService {
         }
     }
 
-    @PostConstruct
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        startupSyncExecutor.submit(this::startupSyncAndRegister);
+    }
+
     public void startupSyncAndRegister() {
         for (Integer shardId : properties.assignedShards()) {
             try {
@@ -348,6 +360,7 @@ public class ShardReplicaService {
 
     @PreDestroy
     public void shutdown() {
+        startupSyncExecutor.shutdownNow();
         for (AtomicReference<LoadedShardSnapshot> ref : snapshots.values()) {
             closeSnapshotQuietly(ref.get());
         }

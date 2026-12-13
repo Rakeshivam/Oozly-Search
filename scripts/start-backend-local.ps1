@@ -28,8 +28,8 @@ New-Item -ItemType Directory -Force -Path "$Root\logs" | Out-Null
 $PidFile = "$Root\logs\backend-pids.txt"
 if (Test-Path $PidFile) { Remove-Item $PidFile -Force }
 
-# Stop previously running Oozly Java services occupying ports 8081..8087, 8090 before rebuild
-foreach ($port in @(8081, 8082, 8083, 8084, 8085, 8086, 8087, 8090)) {
+# Stop previously running Oozly Java services occupying ports 8081..8087, 8090, 8091 before rebuild
+foreach ($port in @(8081, 8082, 8083, 8084, 8085, 8086, 8087, 8090, 8091)) {
     $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
     foreach ($c in $conns) {
         $proc = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
@@ -55,6 +55,7 @@ $Services = @(
     @{ Name = "index-manager";       Jar = "services\index-manager\target\index-manager-0.1.0-SNAPSHOT.jar";             Port = 8085 },
     @{ Name = "ranking-service";     Jar = "services\ranking-service\target\ranking-service-0.1.0-SNAPSHOT.jar";         Port = 8087 },
     @{ Name = "search-shard-node";   Jar = "services\search-shard-node\target\search-shard-node-0.1.0-SNAPSHOT.jar";     Port = 8090 },
+    @{ Name = "search-shard-node-2"; Jar = "services\search-shard-node\target\search-shard-node-0.1.0-SNAPSHOT.jar";     Port = 8091; AppArgs = @("--server.port=8091", "--oozly.shard.replica-id=replica-local-2", "--oozly.shard.self-base-url=http://localhost:8091", "--oozly.shard.cache-dir=./data/search-shard-node-2") },
     @{ Name = "query-coordinator";   Jar = "services\query-coordinator\target\query-coordinator-0.1.0-SNAPSHOT.jar";     Port = 8086 }
 )
 
@@ -65,8 +66,12 @@ foreach ($svc in $Services) {
     $outLog = "$Root\logs\$($svc.Name).out.log"
     $errLog = "$Root\logs\$($svc.Name).err.log"
     Write-Host "Starting $($svc.Name) on port $($svc.Port)..." -ForegroundColor Green
+    $argList = @("-Xms128m", "-Xmx512m")
+    if ($svc.JvmArgs) { $argList += $svc.JvmArgs }
+    $argList += @("-jar", "`"$Root\$($svc.Jar)`"")
+    if ($svc.AppArgs) { $argList += $svc.AppArgs }
     $proc = Start-Process -FilePath "java" `
-        -ArgumentList "-Xms128m", "-Xmx512m", "-jar", "`"$Root\$($svc.Jar)`"" `
+        -ArgumentList $argList `
         -WorkingDirectory $Root `
         -RedirectStandardOutput $outLog `
         -RedirectStandardError $errLog `
@@ -76,7 +81,7 @@ foreach ($svc in $Services) {
 }
 
 Write-Host ""
-Write-Host "Waiting for all 8 backend services to pass /actuator/health..." -ForegroundColor Cyan
+Write-Host "Waiting for all $($Services.Count) backend services to pass /actuator/health..." -ForegroundColor Cyan
 $Deadline = (Get-Date).AddSeconds(90)
 $Ready = @{}
 while ((Get-Date) -lt $Deadline -and $Ready.Count -lt $Services.Count) {
