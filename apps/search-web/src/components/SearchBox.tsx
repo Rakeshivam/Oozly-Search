@@ -181,6 +181,7 @@ export function SearchBox({
   };
 
   const isHero = size === "hero";
+  const trimmedQuery = value.trim();
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -192,21 +193,52 @@ export function SearchBox({
         role="search"
       >
         <div
-          className={`flex items-center gap-2 rounded-2xl border transition-all ${
-            isHero ? "px-4 py-3 sm:px-5 sm:py-3.5" : "px-3.5 py-2"
+          className={`flex items-center transition-all border border-solid ${
+            isHero
+              ? `h-[54px] gap-[12px] rounded-[27px] px-[16px] sm:px-[18px] bg-white ${
+                  open
+                    ? "border-[#81abf4] shadow-[0px_0px_0px_3px_rgba(26,115,232,0.12)]"
+                    : "border-[#d1d5db] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)] focus-within:border-[#81abf4] focus-within:shadow-[0px_0px_0px_3px_rgba(26,115,232,0.12)]"
+                }`
+              : `h-[42px] sm:h-[44px] gap-[8px] sm:gap-[12px] rounded-[28px] px-[11px] sm:px-[16px] ${
+                  open
+                    ? "bg-white border-[#81abf4] shadow-[0px_0px_0px_3px_rgba(26,115,232,0.12)]"
+                    : "bg-[#f8fafc] border-[#e5e7eb] focus-within:bg-white focus-within:border-[#81abf4] focus-within:shadow-[0px_0px_0px_3px_rgba(26,115,232,0.12)]"
+                }`
           }`}
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: open ? "var(--accent-primary)" : "var(--border-strong)",
-            boxShadow: "var(--shadow-bar)"
-          }}
         >
-          <Search
-            className={isHero ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"}
-            style={{ color: "var(--ink-muted)" }}
-          />
+          <button
+            type="submit"
+            aria-label="Run search"
+            className="relative shrink-0 cursor-pointer flex items-center justify-center"
+          >
+            {isHero ? (
+              <div className="relative shrink-0 size-[22px]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-search-blue.svg"
+                />
+              </div>
+            ) : (
+              <div className="relative shrink-0 size-[17px] sm:size-[20px] overflow-hidden">
+                <div className="absolute inset-[16.67%]">
+                  <div className="absolute inset-[-5.16%]">
+                    <img
+                      alt=""
+                      className="block max-w-none size-full"
+                      src="/search-assets/icon-results-search.svg"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </button>
+
           <input
             ref={inputRef}
+            id={`${listboxId}-input`}
+            name="q"
             type="text"
             value={value}
             autoFocus={autoFocus}
@@ -229,11 +261,13 @@ export function SearchBox({
               setOpen(true);
             }}
             onKeyDown={handleKeyDown}
-            className={`w-full bg-transparent outline-none ${
-              isHero ? "text-base sm:text-lg" : "text-sm sm:text-base"
+            className={`min-w-0 flex-1 bg-transparent outline-none text-[#0f172a] placeholder:font-normal placeholder:text-[#667386] ${
+              isHero
+                ? "text-[16px] font-medium leading-[21px]"
+                : "text-[14px] sm:text-[15px] font-medium leading-[19px] sm:leading-[20px]"
             }`}
-            style={{ color: "var(--ink-primary)" }}
           />
+
           {value.length > 0 && (
             <button
               type="button"
@@ -243,21 +277,31 @@ export function SearchBox({
                 setActiveIndex(-1);
                 inputRef.current?.focus();
               }}
-              className="rounded-lg p-1 transition-colors hover:opacity-80"
-              style={{ color: "var(--ink-muted)" }}
+              className="relative shrink-0 cursor-pointer flex items-center justify-center rounded-full hover:opacity-75 transition-opacity"
             >
-              <X className="h-4 w-4" />
+              {isHero ? (
+                <div className="relative shrink-0 size-[18px]">
+                  <img
+                    alt=""
+                    className="block max-w-none size-full"
+                    src="/search-assets/icon-close.svg"
+                  />
+                </div>
+              ) : (
+                <div className="relative shrink-0 size-[15px] sm:size-[17px] overflow-hidden">
+                  <div className="absolute inset-1/4">
+                    <div className="absolute inset-[-6.88%]">
+                      <img
+                        alt=""
+                        className="block max-w-none size-full"
+                        src="/search-assets/icon-results-close.svg"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </button>
           )}
-          <button
-            type="submit"
-            className={`shrink-0 rounded-xl font-medium text-white transition-colors ${
-              isHero ? "px-4 py-2 text-sm" : "px-3.5 py-1.5 text-xs sm:text-sm"
-            }`}
-            style={{ backgroundColor: "var(--accent-primary)" }}
-          >
-            Search
-          </button>
         </div>
       </form>
 
@@ -265,15 +309,35 @@ export function SearchBox({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute left-0 right-0 z-40 mt-2 overflow-hidden rounded-2xl border py-1.5"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-hairline)",
-            boxShadow: "var(--shadow-popover)"
-          }}
+          className="absolute left-0 right-0 z-40 mt-[8px] flex flex-col overflow-hidden rounded-[18px] border border-[#e5e7eb] bg-white p-[7px] shadow-[0px_8px_24px_0px_rgba(15,23,42,0.08)]"
         >
+          <li
+            role="presentation"
+            className="flex items-center px-[11px] py-[6px] text-[10px] font-semibold leading-[13px] tracking-[1.1px] text-[#536176] uppercase select-none"
+          >
+            Suggestions
+          </li>
+
           {options.map((opt, idx) => {
             const active = idx === activeIndex;
+            const iconSrc =
+              opt.kind === "recent"
+                ? "/search-assets/icon-clock.svg"
+                : active
+                  ? "/search-assets/icon-suggest-search-active.svg"
+                  : "/search-assets/icon-suggest-search.svg";
+            const arrowSrc = active
+              ? "/search-assets/icon-suggest-arrow-active.svg"
+              : "/search-assets/icon-suggest-arrow.svg";
+
+            const lowerOpt = opt.text.toLowerCase();
+            const lowerQuery = trimmedQuery.toLowerCase();
+            const hasPrefixMatch =
+              !active &&
+              opt.kind === "suggestion" &&
+              lowerQuery.length > 0 &&
+              lowerOpt.startsWith(lowerQuery);
+
             return (
               <li
                 key={`${opt.kind}-${opt.text}`}
@@ -286,37 +350,60 @@ export function SearchBox({
                   setValue(opt.text);
                   commitQuery(opt.text);
                 }}
-                className="flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--bg-hover)" : "transparent",
-                  color: "var(--ink-primary)"
-                }}
+                className={`flex w-full cursor-pointer items-center gap-[10px] rounded-[9px] px-[10px] py-[9px] text-left transition-colors ${
+                  active ? "bg-[#edf4ff]" : "bg-white hover:bg-[#f8fafc]"
+                }`}
               >
-                <span className="flex items-center gap-2.5 truncate">
-                  {opt.kind === "suggestion" ? (
-                    <Sparkles className="h-4 w-4 shrink-0" style={{ color: "var(--accent-primary)" }} />
+                <div className="relative shrink-0 size-[17px]">
+                  <img alt="" className="block max-w-none size-full" src={iconSrc} />
+                </div>
+
+                <span
+                  className={`min-w-0 flex-1 truncate text-[13px] leading-[17px] text-[#0f172a] ${
+                    active ? "font-semibold" : "font-normal"
+                  }`}
+                >
+                  {hasPrefixMatch ? (
+                    <>
+                      <span className="font-semibold">
+                        {opt.text.slice(0, trimmedQuery.length)}
+                      </span>
+                      <span>{opt.text.slice(trimmedQuery.length)}</span>
+                    </>
                   ) : (
-                    <Clock className="h-4 w-4 shrink-0" style={{ color: "var(--ink-muted)" }} />
+                    opt.text
                   )}
-                  <span className="truncate">{opt.text}</span>
                 </span>
-                <span className="text-xs shrink-0" style={{ color: "var(--ink-muted)" }}>
-                  {opt.kind === "suggestion"
-                    ? opt.source === "live_web"
-                      ? "Web"
-                      : opt.frequency
-                        ? `${opt.frequency} queries`
-                        : "Suggested"
-                    : "Recent"}
-                </span>
+
+                <div className="relative shrink-0 size-[15px]">
+                  <img alt="" className="block max-w-none size-full" src={arrowSrc} />
+                </div>
               </li>
             );
           })}
+
           {suggestLoading && options.length === 0 && (
-            <li className="px-4 py-2 text-xs" style={{ color: "var(--ink-muted)" }}>
-              Looking up query suggestions...
+            <li className="px-[11px] py-[8px] text-[12px] text-[#536176]">
+              Looking up query suggestions…
             </li>
           )}
+
+          <li
+            role="presentation"
+            className="mt-[2px] flex items-center gap-[7px] border-t border-[#e5e7eb] px-[11px] pb-[3px] pt-[8px] select-none"
+          >
+            <kbd className="rounded-[4px] border border-[#e5e7eb] bg-[#f8fafc] px-[5px] py-[2px] text-[10px] font-medium leading-[13px] text-[#536176]">
+              ↑
+            </kbd>
+            <kbd className="rounded-[4px] border border-[#e5e7eb] bg-[#f8fafc] px-[5px] py-[2px] text-[10px] font-medium leading-[13px] text-[#536176]">
+              ↓
+            </kbd>
+            <span className="text-[11px] font-normal leading-[15px] text-[#536176]">to move</span>
+            <kbd className="rounded-[4px] border border-[#e5e7eb] bg-[#f8fafc] px-[5px] py-[2px] text-[10px] font-medium leading-[13px] text-[#536176]">
+              ↵
+            </kbd>
+            <span className="text-[11px] font-normal leading-[15px] text-[#536176]">to search</span>
+          </li>
         </ul>
       )}
     </div>

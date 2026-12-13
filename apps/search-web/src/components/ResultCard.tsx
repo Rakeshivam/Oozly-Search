@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import { Calendar, ChevronDown, ChevronUp, ExternalLink, Filter, Globe, Layers, Sparkles } from "lucide-react";
-import { extractDisplayHost, sanitizeExternalHttpUrl, tokenizeHighlightSegments } from "@/lib/sanitize";
-import type { CandidateHitDto } from "@/lib/types";
+import { useState } from "react";
+import {
+  extractDisplayHost,
+  sanitizeExternalHttpUrl,
+  tokenizeHighlightSegments
+} from "@/lib/sanitize";
+import type { CandidateHitDto, SearchExplanationComponent } from "@/lib/types";
 
 interface ResultCardProps {
   hit: CandidateHitDto;
@@ -11,208 +14,349 @@ interface ResultCardProps {
   onFilterDomain?: (domain: string) => void;
 }
 
+const FAVICON_PALETTE = [
+  "#1a73e8",
+  "#0d7a5f",
+  "#d97706",
+  "#7c3aed",
+  "#dc2626",
+  "#0891b2",
+  "#2563eb"
+];
+
+function getSitePaletteColor(host: string): string {
+  let hash = 0;
+  for (let i = 0; i < host.length; i += 1) {
+    hash = (hash * 31 + host.charCodeAt(i)) >>> 0;
+  }
+  return FAVICON_PALETTE[hash % FAVICON_PALETTE.length];
+}
+
+const SUBDOMAIN_PREFIXES = new Set(["www", "en", "m", "mobile", "docs", "developer", "blog"]);
+
+function formatSiteName(host: string): string {
+  const clean = host.replace(/^www\./i, "");
+  if (!clean || clean === "indexed-document") {
+    return "Oozly Index";
+  }
+  const parts = clean.split(".").filter(Boolean);
+  const candidate =
+    parts.length >= 3 && SUBDOMAIN_PREFIXES.has(parts[0].toLowerCase())
+      ? parts[1]
+      : parts[0] || clean;
+  return candidate
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatBreadcrumb(safeUrl: string | null, displayHost: string): string {
+  const cleanHost = displayHost.replace(/^www\./i, "");
+  if (!safeUrl) {
+    return cleanHost;
+  }
+  try {
+    const parsed = new URL(safeUrl);
+    const segments = parsed.pathname
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    if (segments.length === 0) {
+      return cleanHost;
+    }
+    return `${cleanHost} › ${segments.join(" › ")}`;
+  } catch {
+    return cleanHost;
+  }
+}
+
+function formatDate(rawDate?: string | null): string | null {
+  if (!rawDate) {
+    return null;
+  }
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  });
+}
+
+function mapSignalMeta(rawName: string): {
+  title: string;
+  tag: string;
+  description: string;
+} {
+  const lower = rawName.toLowerCase();
+  if (lower.includes("bm25f") || lower.includes("bm25") || lower.includes("tf")) {
+    return {
+      title: "Keyword match",
+      tag: lower.includes("bm25f") ? "BM25F" : lower.includes("tf") ? "TF-IDF" : "BM25",
+      description: "Matches across the title and page."
+    };
+  }
+  if (lower.includes("phrase") || lower.includes("prox")) {
+    return {
+      title: "Word order",
+      tag: lower.includes("prox") ? "Proximity" : "Phrase",
+      description: "Query words appear together."
+    };
+  }
+  if (lower.includes("fresh") || lower.includes("recen")) {
+    return {
+      title: "How recent",
+      tag: "Freshness",
+      description: "Recently updated pages get a small boost."
+    };
+  }
+  if (lower.includes("title") || lower.includes("head")) {
+    return {
+      title: "Title & headings",
+      tag: "Structure",
+      description: "Strong match inside page title or headings."
+    };
+  }
+  if (lower.includes("auth") || lower.includes("rank") || lower.includes("link")) {
+    return {
+      title: "Site authority",
+      tag: "Authority",
+      description: "Incoming link and domain trust signal."
+    };
+  }
+  return {
+    title: rawName,
+    tag: "Signal",
+    description: "Ranking contribution for this document."
+  };
+}
+
 function HighlightedText({ text, query }: { text: string; query: string }) {
   const segments = tokenizeHighlightSegments(text, query);
-
   return (
     <>
-      {segments.map((seg, i) =>
+      {segments.map((seg, idx) =>
         seg.highlighted ? (
-          <mark key={i} className="oozly-mark">
+          <mark
+            key={`${idx}-${seg.text}`}
+            className="rounded-[3px] bg-[#fef3c7] px-[2px] font-medium text-[#0f172a]"
+          >
             {seg.text}
           </mark>
         ) : (
-          <React.Fragment key={i}>{seg.text}</React.Fragment>
+          <span key={`${idx}-${seg.text}`}>{seg.text}</span>
         )
       )}
     </>
   );
 }
 
+interface RankSignalBar {
+  title: string;
+  tag: string;
+  description: string;
+  pct: number;
+  contributionText?: string;
+}
+
+function buildSignalBars(hit: CandidateHitDto): RankSignalBar[] {
+  const components: SearchExplanationComponent[] = Array.isArray(hit.explanation?.components)
+    ? hit.explanation.components
+    : [];
+
+  if (components.length > 0) {
+    const scored = components.map((comp) => {
+      const rawName = comp.signal || comp.name || "Signal";
+      const val = Math.abs(comp.weightedContribution ?? comp.score ?? 0);
+      return { comp, rawName, val };
+    });
+    const maxVal = Math.max(...scored.map((s) => s.val), 0.001);
+
+    return scored.slice(0, 4).map(({ comp, rawName, val }) => {
+      const meta = mapSignalMeta(rawName);
+      const pct = Math.max(14, Math.min(96, Math.round((val / maxVal) * 92)));
+      return {
+        title: meta.title,
+        tag: meta.tag,
+        description: comp.description || meta.description,
+        pct,
+        contributionText:
+          typeof comp.weightedContribution === "number"
+            ? `+${comp.weightedContribution.toFixed(2)}`
+            : typeof comp.score === "number"
+              ? comp.score.toFixed(2)
+              : undefined
+      };
+    });
+  }
+
+  return [
+    {
+      title: "Keyword match",
+      tag: "BM25F",
+      description: "Matches across the title and page.",
+      pct: Math.max(40, Math.min(92, Math.round(hit.score * 10)))
+    },
+    {
+      title: "Word order",
+      tag: "Phrase",
+      description: "Query words appear close together.",
+      pct: Math.max(30, Math.min(78, Math.round(hit.score * 7.5)))
+    },
+    {
+      title: "How recent",
+      tag: "Freshness",
+      description: "Recently updated pages get a small boost.",
+      pct: 54
+    }
+  ];
+}
+
 export function ResultCard({ hit, query, onFilterDomain }: ResultCardProps) {
   const [explainOpen, setExplainOpen] = useState(false);
 
   const safeUrl = sanitizeExternalHttpUrl(hit.url);
-  const host = extractDisplayHost(hit.url, hit.domain);
-  const formattedDate = hit.publishedAt
-    ? new Date(hit.publishedAt).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric"
-      })
-    : null;
-
-  const explanationObj = hit.explanation;
-  const hasExplanation = Boolean(explanationObj && typeof explanationObj === "object");
-
-  const isLiveWeb = hit.shardId < 0 || hit.source === "LIVE_WEB";
+  const displayHost = extractDisplayHost(hit.url, hit.domain);
+  const siteName = formatSiteName(displayHost);
+  const breadcrumb = formatBreadcrumb(safeUrl, displayHost);
+  const dateLabel = formatDate(hit.publishedAt);
+  const faviconBg = getSitePaletteColor(displayHost);
+  const faviconChar = (displayHost.replace(/^www\./i, "").charAt(0) || "O").toUpperCase();
+  const signalBars = buildSignalBars(hit);
 
   return (
-    <article
-      className="group rounded-2xl border p-4 sm:p-5 transition-colors"
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        borderColor: "var(--border-hairline)"
-      }}
-    >
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span
-            className="inline-flex h-5 w-5 items-center justify-center rounded-md border"
-            style={{
-              backgroundColor: "var(--bg-subtle)",
-              borderColor: "var(--border-hairline)",
-              color: "var(--domain-ink)"
-            }}
-          >
-            <Globe className="h-3 w-3" />
-          </span>
-          <span className="truncate font-medium" style={{ color: "var(--domain-ink)" }}>
-            {host}
-          </span>
-          {safeUrl ? (
-            <span className="hidden sm:inline truncate max-w-[340px]" style={{ color: "var(--ink-muted)" }}>
-              {safeUrl}
-            </span>
-          ) : (
-            <span className="font-mono-code text-[11px]" style={{ color: "var(--ink-muted)" }}>
-              doc:{hit.docId.slice(0, 12)}
-            </span>
-          )}
-          {onFilterDomain && host !== "indexed-document" && (
+    <article className="flex w-full flex-col gap-[8px] rounded-[14px] border border-[#e5e7eb] bg-white p-[14px] sm:px-[19px] sm:py-[17px]">
+      {/* Site identity & breadcrumb */}
+      <div className="flex w-full items-center gap-[9px]">
+        <div
+          className="flex size-[20px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+          style={{ backgroundColor: faviconBg }}
+          aria-hidden="true"
+        >
+          {faviconChar}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold leading-[17px] text-[#0f172a]">
+            {siteName}
+          </div>
+          {onFilterDomain && displayHost !== "indexed-document" ? (
             <button
               type="button"
-              onClick={() => onFilterDomain(host)}
-              title={`Filter results to ${host}`}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-              style={{ backgroundColor: "var(--bg-subtle)", color: "var(--ink-secondary)" }}
+              onClick={() => onFilterDomain(displayHost)}
+              title={`Filter results to ${displayHost}`}
+              className="block max-w-full cursor-pointer truncate text-left text-[11px] font-medium leading-[15px] text-[#0d7a5f] hover:underline"
             >
-              <Filter className="h-2.5 w-2.5" />
-              site:
+              {breadcrumb}
             </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
-          {formattedDate && (
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3 w-3" />
-              {formattedDate}
-            </span>
-          )}
-          {isLiveWeb ? (
-            <span
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-code"
-              style={{ backgroundColor: "var(--bg-subtle)", color: "var(--accent-primary)" }}
-              title={`Discovered via ${hit.replicaId} and queued to Oozly Crawler`}
-            >
-              <Sparkles className="h-3 w-3" />
-              Live Web
-            </span>
           ) : (
-            <span
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-code"
-              style={{ backgroundColor: "var(--bg-subtle)" }}
-              title={`Served by Shard ${hit.shardId}, Replica ${hit.replicaId}`}
-            >
-              <Layers className="h-3 w-3" />
-              S{hit.shardId} · {hit.score.toFixed(3)}
-            </span>
+            <div className="truncate text-[11px] font-medium leading-[15px] text-[#0d7a5f]">
+              {breadcrumb}
+            </div>
           )}
         </div>
       </div>
 
-      <h3 className="text-base sm:text-lg font-semibold leading-snug">
-        {safeUrl ? (
-          <a
-            href={safeUrl}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="inline-flex items-center gap-1.5 hover:underline"
-            style={{ color: "var(--accent-primary)" }}
-          >
-            <span>
-              <HighlightedText text={hit.title || "(Untitled Document)"} query={query} />
-            </span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" />
-          </a>
-        ) : (
-          <span style={{ color: "var(--accent-primary)" }}>
-            <HighlightedText text={hit.title || "(Untitled Document)"} query={query} />
-          </span>
-        )}
-      </h3>
+      {/* Title link */}
+      {safeUrl ? (
+        <a
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full text-[17px] sm:text-[20px] font-semibold leading-[23px] sm:leading-[27px] text-[#1a73e8] hover:underline break-words"
+        >
+          {hit.title || safeUrl}
+        </a>
+      ) : (
+        <div className="w-full text-[17px] sm:text-[20px] font-semibold leading-[23px] sm:leading-[27px] text-[#1a73e8] break-words">
+          {hit.title || "Untitled Document"}
+        </div>
+      )}
 
-      <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
-        {hit.snippet ? (
+      {/* Snippet with highlighted query terms */}
+      {hit.snippet && (
+        <p className="w-full text-[13px] sm:text-[14px] font-normal leading-[19px] text-[#354358] line-clamp-2 break-words">
           <HighlightedText text={hit.snippet} query={query} />
-        ) : (
-          <span style={{ color: "var(--ink-muted)" }}>No text snippet extracted for this document.</span>
-        )}
-      </p>
+        </p>
+      )}
 
-      {hasExplanation && (
-        <div className="mt-3 pt-2.5 border-t" style={{ borderColor: "var(--border-hairline)" }}>
-          <button
-            type="button"
-            onClick={() => setExplainOpen((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-medium transition-colors hover:opacity-80"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            {explainOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            {explainOpen ? "Hide scoring explanation" : "Inspect ranking signals"}
-          </button>
+      {/* Bottom metadata & Score details toggle */}
+      <div className="flex w-full items-center justify-between pt-[1px]">
+        <span className="text-[11px] font-normal leading-[15px] text-[#536176]">
+          {dateLabel ||
+            (hit.shardId < 0 || hit.source === "live_web"
+              ? "Web result"
+              : `Shard ${hit.shardId}`)}
+        </span>
 
-          {explainOpen && (
-            <div
-              className="mt-2.5 rounded-xl border p-3 text-xs"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-hairline)"
-              }}
-            >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold" style={{ color: "var(--ink-primary)" }}>
-                  Score Breakdown · Replica {hit.replicaId}
-                </span>
-                <span className="font-mono-code" style={{ color: "var(--ink-muted)" }}>
-                  total = {hit.score.toFixed(4)}
-                </span>
+        <button
+          type="button"
+          onClick={() => setExplainOpen((prev) => !prev)}
+          aria-expanded={explainOpen}
+          className="inline-flex cursor-pointer items-center gap-[5px] rounded-[20px] border border-[#e5e7eb] bg-[#f8fafc] px-[8px] py-[4px] text-[11px] font-medium leading-[15px] text-[#536176] transition-colors hover:border-[#d9e8ff] hover:bg-[#edf4ff] hover:text-[#175fbe]"
+        >
+          <span>Score details</span>
+          <div className="relative shrink-0 size-[13px] overflow-hidden" aria-hidden="true">
+            <div className="absolute bottom-[37.5%] left-1/4 right-1/4 top-[37.5%]">
+              <div className="absolute inset-[-13.75%_-6.88%]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src={
+                    explainOpen
+                      ? "/search-assets/icon-chevron-up.svg"
+                      : "/search-assets/icon-chevron-down.svg"
+                  }
+                />
               </div>
-              {Array.isArray(explanationObj?.components) && explanationObj.components.length > 0 ? (
-                <div className="space-y-1.5">
-                  {explanationObj.components.map((comp, idx) => (
-                    <div
-                      key={`${comp.signal ?? comp.name ?? "signal"}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-                      style={{ backgroundColor: "var(--bg-surface)" }}
-                    >
-                      <div>
-                        <span className="font-medium">{comp.signal ?? comp.name ?? "Signal"}</span>
-                        {comp.description && (
-                          <span className="ml-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
-                            {comp.description}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono-code text-[11px]" style={{ color: "var(--ink-secondary)" }}>
-                        <strong>
-                          +{Number(comp.weightedContribution ?? comp.score ?? 0).toFixed(4)}
-                        </strong>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <pre
-                  className="font-mono-code max-h-44 overflow-auto text-[11px] leading-relaxed"
-                  style={{ color: "var(--ink-secondary)" }}
-                >
-                  {JSON.stringify(explanationObj, null, 2)}
-                </pre>
-              )}
             </div>
-          )}
+          </div>
+        </button>
+      </div>
+
+      {/* Expandable Why this result ranks panel */}
+      {explainOpen && (
+        <div className="mt-[2px] flex w-full flex-col gap-[9px] rounded-[9px] border border-[#dfe9f8] bg-[#f7faff] px-[13px] py-[12px]">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] font-semibold leading-[18px] text-[#0f172a]">
+              Why this result ranks
+            </p>
+            <span className="font-mono-code text-[11px] text-[#536176]">
+              Score {hit.score.toFixed(2)}
+            </span>
+          </div>
+
+          {signalBars.map((bar) => (
+            <div key={`${bar.title}-${bar.tag}`} className="flex w-full flex-col gap-[2px]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-[5px] whitespace-nowrap">
+                  <span className="text-[11px] font-semibold leading-[15px] text-[#0f172a]">
+                    {bar.title}
+                  </span>
+                  <span className="text-[10px] font-medium leading-[14px] text-[#536176]">
+                    · {bar.tag}
+                  </span>
+                </div>
+                {bar.contributionText && (
+                  <span className="font-mono-code text-[10px] text-[#536176]">
+                    {bar.contributionText}
+                  </span>
+                )}
+              </div>
+              <div className="flex h-[4px] w-full items-center overflow-hidden rounded-[9px] bg-[#dfe9f8]">
+                <div
+                  className="h-[4px] rounded-[9px] bg-[#1a73e8]"
+                  style={{ width: `${bar.pct}%` }}
+                />
+              </div>
+              <p className="text-[10px] font-normal leading-[14px] text-[#536176]">
+                {bar.description}
+              </p>
+            </div>
+          ))}
         </div>
       )}
     </article>

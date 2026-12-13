@@ -1,18 +1,34 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SearchSettingsProvider } from "@/components/SearchSettingsContext";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap"
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap"
+});
+
 export const metadata: Metadata = {
-  title: "Oozly Search — Independent Distributed Web Search",
+  title: "Oozly Search — A clearer way to search the web",
   description:
-    "Fast, transparent web search powered by Oozly Search's custom inverted index, BM25F multi-field ranking, and distributed 3-shard retrieval."
+    "Independent web search engine powered by custom segment-based inverted indexes, global BM25F scoring, and transparent ranking signals."
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({
+  children
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen bg-[#fafafa] text-[#0f172a] font-sans antialiased selection:bg-[#d9e8ff] selection:text-[#0f172a]">
         <SearchSettingsProvider>{children}</SearchSettingsProvider>
       </body>
     </html>

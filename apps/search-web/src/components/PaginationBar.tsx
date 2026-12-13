@@ -1,8 +1,5 @@
 "use client";
 
-import React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
 interface PaginationBarProps {
   page: number;
   totalPages: number;
@@ -14,126 +11,113 @@ interface PaginationBarProps {
 export function PaginationBar({
   page,
   totalPages,
-  totalHits,
-  pageSize,
   onPageChange
 }: PaginationBarProps) {
-  if (totalPages <= 1) {
+  const effectiveTotalPages = Math.max(1, totalPages);
+  if (effectiveTotalPages <= 1) {
     return null;
   }
 
-  const effectiveTotalPages = Math.min(totalPages, 25);
-  const windowPages: number[] = [];
-  const start = Math.max(1, page - 2);
-  const end = Math.min(effectiveTotalPages, page + 2);
-  for (let p = start; p <= end; p++) {
-    windowPages.push(p);
-  }
+  const windowSize = 3;
+  const start = Math.max(1, page - Math.floor(windowSize / 2));
+  const end = Math.min(effectiveTotalPages, start + windowSize - 1);
+  const adjustedStart = Math.max(1, end - windowSize + 1);
 
-  const startItem = (page - 1) * pageSize + 1;
-  const endItem = Math.min(totalHits, page * pageSize);
+  const pages: number[] = [];
+  for (let p = adjustedStart; p <= end; p += 1) {
+    pages.push(p);
+  }
 
   return (
     <nav
       aria-label="Search results pagination"
-      className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4"
+      className="flex w-full items-center justify-center gap-[6px] pt-[14px]"
     >
-      <p className="text-xs" style={{ color: "var(--ink-muted)" }}>
-        Showing {startItem}–{endItem} of {totalHits.toLocaleString()} matches
-      </p>
+      <button
+        type="button"
+        disabled={page <= 1}
+        onClick={() => onPageChange(page - 1)}
+        className={`inline-flex h-[34px] items-center rounded-[30px] border px-[10px] text-[12px] font-medium leading-[16px] transition-colors ${
+          page <= 1
+            ? "cursor-default border-[#e5e7eb] bg-[#fafafa] text-[#667386]"
+            : "cursor-pointer border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+        }`}
+      >
+        Prev
+      </button>
 
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-          className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-strong)",
-            color: "var(--ink-primary)"
-          }}
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          Prev
-        </button>
+      {adjustedStart > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={() => onPageChange(1)}
+            className="inline-flex h-[34px] cursor-pointer items-center rounded-[30px] border border-[#e5e7eb] bg-white px-[13px] text-[12px] font-medium leading-[16px] text-[#536176] hover:bg-[#f8fafc]"
+          >
+            1
+          </button>
+          {adjustedStart > 2 && (
+            <span className="px-1 text-[12px] text-[#667386]">…</span>
+          )}
+        </>
+      )}
 
-        {start > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={() => onPageChange(1)}
-              className="rounded-xl border px-3 py-1.5 text-xs font-medium"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-hairline)",
-                color: "var(--ink-secondary)"
-              }}
-            >
-              1
-            </button>
-            {start > 2 && (
-              <span className="px-1 text-xs" style={{ color: "var(--ink-muted)" }}>
-                …
-              </span>
-            )}
-          </>
-        )}
-
-        {windowPages.map((p) => (
+      {pages.map((p) => {
+        const current = p === page;
+        return (
           <button
             key={p}
             type="button"
+            aria-current={current ? "page" : undefined}
             onClick={() => onPageChange(p)}
-            aria-current={p === page ? "page" : undefined}
-            className="rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors"
-            style={{
-              backgroundColor: p === page ? "var(--accent-primary)" : "var(--bg-surface)",
-              borderColor: p === page ? "var(--accent-primary)" : "var(--border-hairline)",
-              color: p === page ? "#ffffff" : "var(--ink-secondary)"
-            }}
+            className={`inline-flex h-[34px] cursor-pointer items-center rounded-[30px] border px-[13px] text-[12px] font-medium leading-[16px] transition-colors ${
+              current
+                ? "border-[#d9e8ff] bg-[#edf4ff] text-[#175fbe]"
+                : "border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+            }`}
           >
             {p}
           </button>
-        ))}
+        );
+      })}
 
-        {end < effectiveTotalPages && (
-          <>
-            {end < effectiveTotalPages - 1 && (
-              <span className="px-1 text-xs" style={{ color: "var(--ink-muted)" }}>
-                …
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => onPageChange(effectiveTotalPages)}
-              className="rounded-xl border px-3 py-1.5 text-xs font-medium"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-hairline)",
-                color: "var(--ink-secondary)"
-              }}
-            >
-              {effectiveTotalPages}
-            </button>
-          </>
-        )}
+      {end < effectiveTotalPages && (
+        <>
+          {end < effectiveTotalPages - 1 && (
+            <span className="px-1 text-[12px] text-[#667386]">…</span>
+          )}
+          <button
+            type="button"
+            onClick={() => onPageChange(effectiveTotalPages)}
+            className="inline-flex h-[34px] cursor-pointer items-center rounded-[30px] border border-[#e5e7eb] bg-white px-[13px] text-[12px] font-medium leading-[16px] text-[#536176] hover:bg-[#f8fafc]"
+          >
+            {effectiveTotalPages}
+          </button>
+        </>
+      )}
 
-        <button
-          type="button"
-          disabled={page >= effectiveTotalPages}
-          onClick={() => onPageChange(page + 1)}
-          className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-strong)",
-            color: "var(--ink-primary)"
-          }}
-        >
-          Next
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={page >= effectiveTotalPages}
+        onClick={() => onPageChange(page + 1)}
+        className={`inline-flex h-[34px] items-center gap-[6px] rounded-[30px] border px-[10px] text-[12px] font-medium leading-[16px] transition-colors ${
+          page >= effectiveTotalPages
+            ? "cursor-default border-[#e5e7eb] bg-[#fafafa] text-[#667386]"
+            : "cursor-pointer border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+        }`}
+      >
+        <span>Next</span>
+        <div className="relative shrink-0 size-[12px] overflow-hidden" aria-hidden="true">
+          <div className="absolute bottom-1/4 left-[37.5%] right-[37.5%] top-1/4">
+            <div className="absolute inset-[-6.87%_-13.75%]">
+              <img
+                alt=""
+                className="block max-w-none size-full"
+                src="/search-assets/icon-chevron-right.svg"
+              />
+            </div>
+          </div>
+        </div>
+      </button>
     </nav>
   );
 }

@@ -108,5 +108,5 @@ export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
   partialPolicy: "ALLOW_PARTIAL",
   timeoutMs: 3000,
   explain: true,
-  theme: "system"
+  theme: "light"
 };

@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
-import { Calendar, Globe, RotateCcw, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { DatePreset } from "@/lib/types";
 
 interface FiltersBarProps {
@@ -17,11 +16,9 @@ interface FiltersBarProps {
 
 const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = [
   { value: "any", label: "Any time" },
-  { value: "24h", label: "Past 24h" },
-  { value: "7d", label: "Past 7 days" },
-  { value: "30d", label: "Past 30 days" },
-  { value: "1y", label: "Past year" },
-  { value: "custom", label: "Custom range" }
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" }
 ];
 
 export function FiltersBar({
@@ -35,76 +32,170 @@ export function FiltersBar({
   onClearAll
 }: FiltersBarProps) {
   const [domainDraft, setDomainDraft] = useState(domain);
+  const [domainOpen, setDomainOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(datePreset === "custom");
   const [fromDraft, setFromDraft] = useState(customDateFrom);
   const [toDraft, setToDraft] = useState(customDateTo);
 
-  const hasActiveFilter = Boolean(domain.trim()) || datePreset !== "any";
+  useEffect(() => {
+    setDomainDraft(domain);
+  }, [domain]);
+
+  useEffect(() => {
+    setFromDraft(customDateFrom);
+    setToDraft(customDateTo);
+  }, [customDateFrom, customDateTo]);
+
+  useEffect(() => {
+    if (datePreset === "custom") {
+      setCustomOpen(true);
+    }
+  }, [datePreset]);
+
+  const hasDomain = domain.trim().length > 0;
+  const isCustomActive = datePreset === "custom";
+  const hasActiveFilter = hasDomain || datePreset !== "any";
 
   return (
-    <section
-      aria-label="Search result filters"
-      className="rounded-2xl border p-3.5 sm:p-4"
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        borderColor: "var(--border-hairline)"
-      }}
-    >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        {/* Domain filter */}
+    <section aria-label="Search filters" className="w-full">
+      <div className="flex items-center gap-[7px] overflow-x-auto py-[8px]">
+        {/* Domain pill */}
+        <button
+          type="button"
+          onClick={() => {
+            setDomainOpen((prev) => !prev);
+            setCustomOpen(false);
+          }}
+          className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[30px] border px-[12px] text-[12px] font-medium leading-[16px] whitespace-nowrap transition-colors ${
+            hasDomain || domainOpen
+              ? "border-[#d9e8ff] bg-[#edf4ff] text-[#175fbe]"
+              : "border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+          }`}
+        >
+          <div className="relative shrink-0 size-[15px] overflow-hidden" aria-hidden="true">
+            <div className="absolute inset-[12.5%]">
+              <div className="absolute inset-[-4.58%]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-domain-globe.svg"
+                />
+              </div>
+            </div>
+          </div>
+          <span>{hasDomain ? `Domain: ${domain}` : "Domain"}</span>
+        </button>
+
+        {/* Vertical hairline divider */}
+        <div className="h-[20px] w-px shrink-0 bg-[#e5e7eb]" aria-hidden="true" />
+
+        {/* Standard date preset pills */}
+        {DATE_PRESETS.map((preset) => {
+          const active = datePreset === preset.value;
+          return (
+            <button
+              key={preset.value}
+              type="button"
+              onClick={() => {
+                setCustomOpen(false);
+                onSelectDatePreset(preset.value);
+              }}
+              className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center rounded-[30px] border px-[10px] sm:px-[12px] text-[12px] font-medium leading-[16px] whitespace-nowrap transition-colors ${
+                active
+                  ? "border-[#d9e8ff] bg-[#edf4ff] text-[#175fbe]"
+                  : "border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+              }`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+
+        {/* Custom range pill */}
+        <button
+          type="button"
+          onClick={() => {
+            setDomainOpen(false);
+            setCustomOpen((prev) => !prev);
+          }}
+          className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[30px] border px-[12px] text-[12px] font-medium leading-[16px] whitespace-nowrap transition-colors ${
+            isCustomActive || customOpen
+              ? "border-[#d9e8ff] bg-[#edf4ff] text-[#175fbe]"
+              : "border-[#e5e7eb] bg-white text-[#536176] hover:bg-[#f8fafc]"
+          }`}
+        >
+          <div className="relative shrink-0 size-[15px] overflow-hidden" aria-hidden="true">
+            <div className="absolute inset-[12.5%_16.67%_16.67%_16.67%]">
+              <div className="absolute inset-[-4.85%_-5.16%]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-calendar.svg"
+                />
+              </div>
+            </div>
+          </div>
+          <span>Custom range</span>
+        </button>
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setDomainDraft("");
+              setFromDraft("");
+              setToDraft("");
+              setDomainOpen(false);
+              setCustomOpen(false);
+              onClearAll();
+            }}
+            className="inline-flex h-[34px] shrink-0 cursor-pointer items-center rounded-[30px] px-[10px] text-[12px] font-medium text-[#536176] hover:text-[#0f172a] whitespace-nowrap"
+          >
+            Clear all
+          </button>
+        )}
+      </div>
+
+      {/* Expandable Domain filter drawer */}
+      {domainOpen && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             onApplyDomain(domainDraft.trim());
+            setDomainOpen(false);
           }}
-          className="flex flex-wrap items-center gap-2"
+          className="mb-2.5 flex flex-wrap items-center gap-2 rounded-[12px] border border-[#e5e7eb] bg-[#f8fafc] px-3 py-2.5 text-[12px]"
         >
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-medium"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            <Globe className="h-3.5 w-3.5" />
-            Domain:
-          </span>
-          <div className="relative flex items-center">
-            <input
-              type="text"
-              value={domainDraft}
-              onChange={(e) => setDomainDraft(e.target.value)}
-              placeholder="e.g. docs.oozly.dev"
-              className="w-44 sm:w-52 rounded-xl border px-3 py-1.5 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
-                color: "var(--ink-primary)"
-              }}
-            />
-            {domainDraft && (
-              <button
-                type="button"
-                aria-label="Clear domain filter"
-                onClick={() => {
-                  setDomainDraft("");
-                  onApplyDomain("");
-                }}
-                className="ml-1 rounded p-1"
-                style={{ color: "var(--ink-muted)" }}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <label htmlFor="oozly-domain-filter" className="font-medium text-[#536176]">
+            Site:
+          </label>
+          <input
+            id="oozly-domain-filter"
+            type="text"
+            value={domainDraft}
+            onChange={(e) => setDomainDraft(e.target.value)}
+            placeholder="e.g. japan-guide.com"
+            className="h-[32px] min-w-[180px] flex-1 rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-[12px] text-[#0f172a] outline-none focus:border-[#81abf4]"
+          />
           <button
             type="submit"
-            className="rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors"
-            style={{
-              backgroundColor: "var(--bg-subtle)",
-              borderColor: "var(--border-strong)",
-              color: "var(--ink-primary)"
-            }}
+            className="h-[32px] cursor-pointer rounded-[18px] bg-[#1763cc] px-3.5 text-[12px] font-semibold text-white hover:bg-[#1556b3]"
           >
             Apply
           </button>
-
+          {hasDomain && (
+            <button
+              type="button"
+              onClick={() => {
+                setDomainDraft("");
+                onApplyDomain("");
+                setDomainOpen(false);
+              }}
+              className="h-[32px] cursor-pointer rounded-[18px] border border-[#e5e7eb] bg-white px-3 text-[12px] font-medium text-[#536176] hover:bg-[#fafafa]"
+            >
+              Remove
+            </button>
+          )}
           {suggestedDomains.slice(0, 3).map((d) => (
             <button
               key={d}
@@ -112,124 +203,49 @@ export function FiltersBar({
               onClick={() => {
                 setDomainDraft(d);
                 onApplyDomain(d);
+                setDomainOpen(false);
               }}
-              className="hidden sm:inline-flex rounded-lg border px-2.5 py-1 text-[11px] transition-colors"
-              style={{
-                backgroundColor:
-                  domain.toLowerCase() === d.toLowerCase()
-                    ? "var(--accent-tint)"
-                    : "var(--bg-canvas)",
-                borderColor:
-                  domain.toLowerCase() === d.toLowerCase()
-                    ? "var(--accent-primary)"
-                    : "var(--border-hairline)",
-                color:
-                  domain.toLowerCase() === d.toLowerCase()
-                    ? "var(--accent-primary)"
-                    : "var(--ink-secondary)"
-              }}
+              className="hidden sm:inline-flex h-[28px] cursor-pointer items-center rounded-[20px] border border-[#e5e7eb] bg-white px-2.5 text-[11px] font-medium text-[#536176] hover:bg-[#edf4ff] hover:text-[#175fbe]"
             >
               {d}
             </button>
           ))}
         </form>
+      )}
 
-        {/* Date filter pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className="inline-flex items-center gap-1.5 mr-1 text-xs font-medium"
-            style={{ color: "var(--ink-secondary)" }}
-          >
-            <Calendar className="h-3.5 w-3.5" />
-            Published:
-          </span>
-          {DATE_PRESETS.map((preset) => {
-            const active = datePreset === preset.value;
-            return (
-              <button
-                key={preset.value}
-                type="button"
-                onClick={() => {
-                  if (preset.value === "custom") {
-                    onSelectDatePreset("custom", fromDraft, toDraft);
-                  } else {
-                    onSelectDatePreset(preset.value);
-                  }
-                }}
-                className="rounded-xl border px-2.5 py-1 text-xs font-medium transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--accent-tint)" : "var(--bg-subtle)",
-                  borderColor: active ? "var(--accent-primary)" : "var(--border-hairline)",
-                  color: active ? "var(--accent-primary)" : "var(--ink-secondary)"
-                }}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setDomainDraft("");
-                setFromDraft("");
-                setToDraft("");
-                onClearAll();
-              }}
-              className="ml-1 inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-medium"
-              style={{ color: "var(--err-ink)" }}
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
-
-      {datePreset === "custom" && (
+      {/* Expandable Custom Date Range drawer */}
+      {customOpen && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             onSelectDatePreset("custom", fromDraft, toDraft);
+            setCustomOpen(false);
           }}
-          className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-xs"
-          style={{ borderColor: "var(--border-hairline)" }}
+          className="mb-2.5 flex flex-wrap items-center gap-2.5 rounded-[12px] border border-[#e5e7eb] bg-[#f8fafc] px-3 py-2.5 text-[12px]"
         >
-          <label className="flex items-center gap-1.5" style={{ color: "var(--ink-secondary)" }}>
-            <span>From:</span>
+          <label className="flex items-center gap-1.5 text-[#536176]">
+            <span className="font-medium">From:</span>
             <input
               type="date"
               value={fromDraft}
               onChange={(e) => setFromDraft(e.target.value)}
-              className="rounded-lg border px-2.5 py-1 outline-none"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
-                color: "var(--ink-primary)"
-              }}
+              className="h-[32px] rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-[12px] text-[#0f172a] outline-none focus:border-[#81abf4]"
             />
           </label>
-          <label className="flex items-center gap-1.5" style={{ color: "var(--ink-secondary)" }}>
-            <span>To:</span>
+          <label className="flex items-center gap-1.5 text-[#536176]">
+            <span className="font-medium">To:</span>
             <input
               type="date"
               value={toDraft}
               onChange={(e) => setToDraft(e.target.value)}
-              className="rounded-lg border px-2.5 py-1 outline-none"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
-                color: "var(--ink-primary)"
-              }}
+              className="h-[32px] rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-[12px] text-[#0f172a] outline-none focus:border-[#81abf4]"
             />
           </label>
           <button
             type="submit"
-            className="rounded-lg px-3 py-1 font-medium text-white"
-            style={{ backgroundColor: "var(--accent-primary)" }}
+            className="h-[32px] cursor-pointer rounded-[18px] bg-[#1763cc] px-3.5 text-[12px] font-semibold text-white hover:bg-[#1556b3]"
           >
-            Apply Dates
+            Apply range
           </button>
         </form>
       )}

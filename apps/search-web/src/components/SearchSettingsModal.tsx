@@ -1,34 +1,42 @@
 "use client";
 
-import React from "react";
-import { RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { clearRecentSearches } from "@/lib/api-client";
-import type {
-  PartialFailurePolicy,
-  RankingProfileName,
-  ThemePreference
-} from "@/lib/types";
+import type { PartialFailurePolicy, RankingProfileName } from "@/lib/types";
 import { useSearchSettings } from "./SearchSettingsContext";
 
-const RANKING_PROFILES: Array<{ value: RankingProfileName; label: string; desc: string }> = [
-  {
-    value: "FULL_COMPOSITE",
-    label: "Full Composite (Default)",
-    desc: "BM25F fields + phrase/proximity boost + freshness + authority signals"
-  },
-  {
-    value: "BM25F_PHRASE_PROXIMITY",
-    label: "BM25F + Phrase Proximity",
-    desc: "Field-weighted BM25F combined with tight window term proximity"
-  },
-  { value: "BM25F", label: "BM25F Multi-Field", desc: "Weighted scoring across title, headings, and body" },
-  { value: "BM25", label: "Classic BM25", desc: "Okapi BM25 ranking with global corpus IDF" },
-  { value: "TF_IDF", label: "Baseline TF-IDF", desc: "Traditional term frequency / inverse document frequency" }
+const RANKING_PROFILES: Array<{ value: RankingProfileName; label: string }> = [
+  { value: "FULL_COMPOSITE", label: "Balanced" },
+  { value: "BM25F_PHRASE_PROXIMITY", label: "Phrase & proximity" },
+  { value: "BM25F", label: "Field weighted" },
+  { value: "BM25", label: "Classic BM25" },
+  { value: "TF_IDF", label: "Term frequency" }
 ];
 
 export function SearchSettingsModal() {
-  const { settings, updateSettings, resetSettings, settingsOpen, setSettingsOpen } =
-    useSearchSettings();
+  const { settings, updateSettings, settingsOpen, setSettingsOpen } = useSearchSettings();
+  const [draft, setDraft] = useState(settings);
+  const [historyCleared, setHistoryCleared] = useState(false);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setDraft(settings);
+      setHistoryCleared(false);
+    }
+  }, [settingsOpen, settings]);
+
+  useEffect(() => {
+    if (!settingsOpen) {
+      return;
+    }
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [settingsOpen, setSettingsOpen]);
 
   if (!settingsOpen) {
     return null;
@@ -36,203 +44,232 @@ export function SearchSettingsModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/32 p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="search-settings-title"
-      onClick={() => setSettingsOpen(false)}
+      aria-labelledby="oozly-settings-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          setSettingsOpen(false);
+        }
+      }}
     >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6"
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          boxShadow: "var(--shadow-popover)"
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="h-5 w-5" style={{ color: "var(--accent-primary)" }} />
-            <h2 id="search-settings-title" className="text-lg font-semibold">
-              Oozly Search Settings
-            </h2>
+      <div className="w-full max-w-[524px] overflow-hidden rounded-[22px] border border-[#e5e7eb] bg-white shadow-[0px_16px_48px_0px_rgba(15,23,42,0.22)]">
+        {/* Header */}
+        <div className="flex items-start gap-[12px] px-[24px] py-[22px]">
+          <div className="flex size-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[#edf4ff]">
+            <div className="relative size-[20px]">
+              <img
+                alt=""
+                className="block max-w-none size-full"
+                src="/search-assets/icon-modal-gear.svg"
+              />
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(false)}
-            aria-label="Close settings"
-            className="rounded-lg p-1.5 transition-colors hover:opacity-75"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
 
-        <div className="space-y-5 text-sm">
-          <div>
-            <label className="mb-1.5 block font-medium">Ranking Algorithm Profile</label>
-            <select
-              value={settings.profile}
-              onChange={(e) =>
-                updateSettings({ ...settings, profile: e.target.value as RankingProfileName })
-              }
-              className="w-full rounded-xl border px-3 py-2.5 outline-none"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
-                color: "var(--ink-primary)"
-              }}
+          <div className="min-w-0 flex-1">
+            <h2
+              id="oozly-settings-title"
+              className="text-[24px] font-bold leading-[33px] tracking-[-0.5px] text-[#0f172a]"
             >
-              {RANKING_PROFILES.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1.5 text-xs" style={{ color: "var(--ink-muted)" }}>
-              {RANKING_PROFILES.find((p) => p.value === settings.profile)?.desc}
+              Search settings
+            </h2>
+            <p className="mt-[3px] text-[13px] font-normal leading-[18px] text-[#536176]">
+              Make Oozly Search work the way you do.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="mb-1.5 block font-medium">Results per Page</label>
+          <button
+            type="button"
+            aria-label="Close settings"
+            onClick={() => setSettingsOpen(false)}
+            className="flex size-[31px] shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[#f8fafc]"
+          >
+            <div className="relative size-[19px]">
+              <img
+                alt=""
+                className="block max-w-none size-full"
+                src="/search-assets/icon-modal-close.svg"
+              />
+            </div>
+          </button>
+        </div>
+
+        <div className="h-px w-full bg-[#e5e7eb]" />
+
+        {/* Preferences */}
+        <div className="flex flex-col gap-[16px] px-[24px] py-[20px]">
+          {/* Ranking profile */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[10px] sm:gap-[13px]">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="settings-ranking-profile"
+                className="block text-[13px] font-semibold leading-[18px] text-[#0f172a]"
+              >
+                Ranking profile
+              </label>
+              <p className="mt-[3px] text-[12px] font-normal leading-[17px] text-[#536176]">
+                Choose how Oozly orders your results.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-[168px] shrink-0">
               <select
-                value={settings.pageSize}
+                id="settings-ranking-profile"
+                value={draft.profile}
                 onChange={(e) =>
-                  updateSettings({ ...settings, pageSize: Number(e.target.value) })
+                  setDraft({ ...draft, profile: e.target.value as RankingProfileName })
                 }
-                className="w-full rounded-xl border px-3 py-2 outline-none"
-                style={{
-                  backgroundColor: "var(--bg-subtle)",
-                  borderColor: "var(--border-strong)",
-                  color: "var(--ink-primary)"
-                }}
+                className="h-[36px] w-full cursor-pointer appearance-none rounded-[8px] border border-[#e5e7eb] bg-white pl-[11px] pr-[30px] text-[12px] font-medium leading-[17px] text-[#0f172a] outline-none focus:border-[#81abf4]"
+              >
+                {RANKING_PROFILES.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 size-[14px]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-modal-down.svg"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Results per page */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[10px] sm:gap-[13px]">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="settings-results-per-page"
+                className="block text-[13px] font-semibold leading-[18px] text-[#0f172a]"
+              >
+                Results per page
+              </label>
+              <p className="mt-[3px] text-[12px] font-normal leading-[17px] text-[#536176]">
+                Set how many results appear on each page.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-[168px] shrink-0">
+              <select
+                id="settings-results-per-page"
+                value={draft.pageSize}
+                onChange={(e) => setDraft({ ...draft, pageSize: Number(e.target.value) })}
+                className="h-[36px] w-full cursor-pointer appearance-none rounded-[8px] border border-[#e5e7eb] bg-white pl-[11px] pr-[30px] text-[12px] font-medium leading-[17px] text-[#0f172a] outline-none focus:border-[#81abf4]"
               >
                 <option value={10}>10 results</option>
                 <option value={20}>20 results</option>
                 <option value={30}>30 results</option>
               </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block font-medium">Query Timeout Budget</label>
-              <select
-                value={settings.timeoutMs}
-                onChange={(e) =>
-                  updateSettings({ ...settings, timeoutMs: Number(e.target.value) })
-                }
-                className="w-full rounded-xl border px-3 py-2 outline-none"
-                style={{
-                  backgroundColor: "var(--bg-subtle)",
-                  borderColor: "var(--border-strong)",
-                  color: "var(--ink-primary)"
-                }}
-              >
-                <option value={1500}>1,500 ms</option>
-                <option value={3000}>3,000 ms (Default)</option>
-                <option value={5000}>5,000 ms</option>
-                <option value={8000}>8,000 ms</option>
-              </select>
+              <div className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 size-[14px]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-modal-down.svg"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="mb-1.5 block font-medium">Shard Failure Policy</label>
+          {/* Shard policy */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[10px] sm:gap-[13px]">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="settings-shard-policy"
+                className="block text-[13px] font-semibold leading-[18px] text-[#0f172a]"
+              >
+                Shard policy
+              </label>
+              <p className="mt-[3px] text-[12px] font-normal leading-[17px] text-[#536176]">
+                If a search server is slow or offline.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-[186px] shrink-0">
               <select
-                value={settings.partialPolicy}
+                id="settings-shard-policy"
+                value={draft.partialPolicy}
                 onChange={(e) =>
-                  updateSettings({
-                    ...settings,
+                  setDraft({
+                    ...draft,
                     partialPolicy: e.target.value as PartialFailurePolicy
                   })
                 }
-                className="w-full rounded-xl border px-3 py-2 outline-none"
-                style={{
-                  backgroundColor: "var(--bg-subtle)",
-                  borderColor: "var(--border-strong)",
-                  color: "var(--ink-primary)"
-                }}
+                className="h-[36px] w-full cursor-pointer appearance-none rounded-[8px] border border-[#e5e7eb] bg-white pl-[11px] pr-[30px] text-[12px] font-medium leading-[17px] text-[#0f172a] outline-none focus:border-[#81abf4]"
               >
-                <option value="ALLOW_PARTIAL">Allow Partial Results</option>
-                <option value="REQUIRE_ALL">Require All 3 Shards</option>
+                <option value="ALLOW_PARTIAL">Show available results</option>
+                <option value="REQUIRE_ALL">Require all 3 shards</option>
               </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block font-medium">Appearance Theme</label>
-              <select
-                value={settings.theme}
-                onChange={(e) =>
-                  updateSettings({ ...settings, theme: e.target.value as ThemePreference })
-                }
-                className="w-full rounded-xl border px-3 py-2 outline-none"
-                style={{
-                  backgroundColor: "var(--bg-subtle)",
-                  borderColor: "var(--border-strong)",
-                  color: "var(--ink-primary)"
-                }}
-              >
-                <option value="system">System Default</option>
-                <option value="light">Light Paper</option>
-                <option value="dark">Dark Slate</option>
-              </select>
+              <div className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 size-[14px]">
+                <img
+                  alt=""
+                  className="block max-w-none size-full"
+                  src="/search-assets/icon-modal-down.svg"
+                />
+              </div>
             </div>
           </div>
 
-          <label
-            className="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5"
-            style={{
-              backgroundColor: "var(--bg-subtle)",
-              borderColor: "var(--border-hairline)"
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={settings.explain}
-              onChange={(e) => updateSettings({ ...settings, explain: e.target.checked })}
-              className="mt-1 h-4 w-4 accent-[var(--accent-primary)]"
-            />
-            <div>
-              <span className="block font-medium">Enable Scoring Explanations</span>
-              <span className="text-xs" style={{ color: "var(--ink-muted)" }}>
-                Request structured BM25F, phrase, freshness, and authority signal breakdowns from shard nodes.
+          <div className="h-px w-full bg-[#e5e7eb]" />
+
+          {/* Explain results toggle */}
+          <div className="flex items-center justify-between gap-[12px]">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold leading-[18px] text-[#0f172a]">
+                Explain results
               </span>
+              <p className="mt-[3px] text-[12px] font-normal leading-[17px] text-[#536176]">
+                Show score details under each result.
+              </p>
             </div>
-          </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.explain}
+              aria-label="Explain results"
+              onClick={() => setDraft({ ...draft, explain: !draft.explain })}
+              className={`flex h-[22px] w-[38px] shrink-0 cursor-pointer items-center rounded-[20px] px-[3px] transition-colors ${
+                draft.explain ? "justify-end bg-[#1763cc]" : "justify-start bg-[#cbd5e1]"
+              }`}
+            >
+              <span className="size-[16px] rounded-[10px] bg-white shadow-xs" />
+            </button>
+          </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: "var(--border-hairline)" }}>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={resetSettings}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-80"
-              style={{ borderColor: "var(--border-strong)", color: "var(--ink-secondary)" }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset defaults
-            </button>
-            <button
-              type="button"
-              onClick={() => clearRecentSearches()}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-80"
-              style={{ borderColor: "var(--border-strong)", color: "var(--ink-secondary)" }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear local history
-            </button>
-          </div>
+        <div className="h-px w-full bg-[#e5e7eb]" />
+
+        {/* Footer */}
+        <div className="flex items-center justify-between gap-2 px-[24px] py-[14px]">
           <button
             type="button"
-            onClick={() => setSettingsOpen(false)}
-            className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
-            style={{ backgroundColor: "var(--accent-primary)" }}
+            onClick={() => {
+              clearRecentSearches();
+              setHistoryCleared(true);
+            }}
+            className="cursor-pointer text-[12px] font-medium text-[#536176] hover:text-[#0f172a]"
           >
-            Done
+            {historyCleared ? "Recent searches cleared" : "Clear recent searches"}
           </button>
+
+          <div className="flex items-center gap-[8px]">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="flex h-[39px] cursor-pointer items-center rounded-[22px] border border-[#e5e7eb] bg-white px-[15px] text-[13px] font-semibold leading-[18px] text-[#0f172a] hover:bg-[#f8fafc]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                updateSettings(draft);
+                setSettingsOpen(false);
+              }}
+              className="flex h-[39px] cursor-pointer items-center rounded-[22px] bg-[#1763cc] px-[15px] text-[13px] font-semibold leading-[18px] text-white hover:bg-[#1556b3]"
+            >
+              Save settings
+            </button>
+          </div>
         </div>
       </div>
     </div>
